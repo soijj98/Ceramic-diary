@@ -10,6 +10,8 @@ import {
   Text,
   TextInput,
   View,
+  KeyboardAvoidingView,
+  Platform
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -31,6 +33,7 @@ import { useAuth } from "@/context/AuthContext";
 import { colors, radius, spacing } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
 import { STORAGE_BUCKET } from "@/lib/supabase";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function EditStepScreen() {
   const { id, stepId } = useLocalSearchParams<{
@@ -231,161 +234,171 @@ function handlePhotoOptions() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
     >
-      <Pressable onPress={goBack} disabled={saving}>
-        <Text style={styles.back}>← Takaisin</Text>
-      </Pressable>
-
-      <Text style={styles.title}>Muokkaa vaihetta</Text>
-
-      <Text style={styles.label}>VAIHE</Text>
-      <View style={styles.chips}>
-        {ALL_STEP_TYPES.map((type) => (
-          <Pressable
-            key={type}
-            disabled={saving}
-            onPress={() => setStepType(type)}
-            style={[
-              styles.chip,
-              stepType === type && styles.chipActive,
-            ]}
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <ScrollView style={styles.container} 
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           >
-            <Text
-              style={[
-                styles.chipText,
-                stepType === type && styles.chipTextActive,
-              ]}
+          <Pressable onPress={goBack} disabled={saving}>
+            <Text style={styles.back}>← Takaisin</Text>
+          </Pressable>
+
+          <Text style={styles.title}>Muokkaa vaihetta</Text>
+
+          <Text style={styles.label}>VAIHE</Text>
+          <View style={styles.chips}>
+            {ALL_STEP_TYPES.map((type) => (
+              <Pressable
+                key={type}
+                disabled={saving}
+                onPress={() => setStepType(type)}
+                style={[
+                  styles.chip,
+                  stepType === type && styles.chipActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    stepType === type && styles.chipTextActive,
+                  ]}
+                >
+                  {STEP_TYPE_LABELS[type]}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={styles.label}>KUVAT</Text>
+          <ScrollView horizontal contentContainerStyle={styles.gallery}>
+            <Pressable
+              style={styles.addPhoto}
+              onPress={handlePhotoOptions}
+              disabled={saving}
             >
-              {STEP_TYPE_LABELS[type]}
+              <Text style={styles.plus}>+</Text>
+            </Pressable>
+
+            {savedPhotos.map((photo) => (
+              <View key={photo.id} style={styles.photoWrapper}>
+                <Image
+                  source={{ uri: photoUrl(photo) }}
+                  style={styles.photo}
+                />
+                <Pressable
+                  style={styles.remove}
+                  onPress={() => removeSavedPhoto(photo)}
+                  disabled={saving}
+                >
+                  <Text style={styles.removeText}>×</Text>
+                </Pressable>
+              </View>
+            ))}
+
+            {newPhotos.map((uri, index) => (
+              <View key={`${uri}-${index}`} style={styles.photoWrapper}>
+                <Image source={{ uri }} style={styles.photo} />
+                <Pressable
+                  style={styles.remove}
+                  disabled={saving}
+                  onPress={() =>
+                    setNewPhotos((prev) =>
+                      prev.filter((_, i) => i !== index)
+                    )
+                  }
+                >
+                  <Text style={styles.removeText}>×</Text>
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+
+          <Text style={styles.label}>MUISTIINPANO</Text>
+          <TextInput
+            style={[styles.input, styles.multiline]}
+            value={note}
+            onChangeText={setNote}
+            multiline
+            editable={!saving}
+            placeholder="Mitä teit tässä vaiheessa?"
+            placeholderTextColor={colors.textMuted}
+          />
+
+          {fields.includes("weight") && (
+            <>
+              <Text style={styles.label}>PAINO (G)</Text>
+              <TextInput
+                style={styles.input}
+                value={weight}
+                onChangeText={setWeight}
+                keyboardType="numeric"
+                editable={!saving}
+              />
+            </>
+          )}
+
+          {fields.includes("kiln") && (
+            <>
+              <Text style={styles.label}>UUNILÄMPÖTILA (°C)</Text>
+              <TextInput
+                style={styles.input}
+                value={kilnTemp}
+                onChangeText={setKilnTemp}
+                keyboardType="numeric"
+                editable={!saving}
+              />
+
+              <Text style={styles.label}>POLTTO-OHJELMA</Text>
+              <TextInput
+                style={styles.input}
+                value={firingProgram}
+                onChangeText={setFiringProgram}
+                editable={!saving}
+              />
+            </>
+          )}
+
+          {fields.includes("glaze") && (
+            <>
+              <Text style={styles.label}>LASITE / ENKOOPIN NIMI</Text>
+              <TextInput
+                style={styles.input}
+                value={glazeName}
+                onChangeText={setGlazeName}
+                editable={!saving}
+              />
+
+              <Text style={styles.label}>LEVITYSTAPA</Text>
+              <TextInput
+                style={styles.input}
+                value={glazeMethod}
+                onChangeText={setGlazeMethod}
+                editable={!saving}
+              />
+            </>
+          )}
+
+          {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
+
+          <Pressable
+            style={[styles.saveButton, saving && styles.disabled]}
+            onPress={handleSave}
+            disabled={saving || !!errorMsg && !stepId}
+          >
+            <Text style={styles.saveText}>
+              {saving ? "Tallennetaan..." : "Tallenna muutokset"}
             </Text>
           </Pressable>
-        ))}
-      </View>
-
-      <Text style={styles.label}>KUVAT</Text>
-      <ScrollView horizontal contentContainerStyle={styles.gallery}>
-        <Pressable
-          style={styles.addPhoto}
-          onPress={handlePhotoOptions}
-          disabled={saving}
-        >
-          <Text style={styles.plus}>+</Text>
-        </Pressable>
-
-        {savedPhotos.map((photo) => (
-          <View key={photo.id} style={styles.photoWrapper}>
-            <Image
-              source={{ uri: photoUrl(photo) }}
-              style={styles.photo}
-            />
-            <Pressable
-              style={styles.remove}
-              onPress={() => removeSavedPhoto(photo)}
-              disabled={saving}
-            >
-              <Text style={styles.removeText}>×</Text>
-            </Pressable>
-          </View>
-        ))}
-
-        {newPhotos.map((uri, index) => (
-          <View key={`${uri}-${index}`} style={styles.photoWrapper}>
-            <Image source={{ uri }} style={styles.photo} />
-            <Pressable
-              style={styles.remove}
-              disabled={saving}
-              onPress={() =>
-                setNewPhotos((prev) =>
-                  prev.filter((_, i) => i !== index)
-                )
-              }
-            >
-              <Text style={styles.removeText}>×</Text>
-            </Pressable>
-          </View>
-        ))}
-      </ScrollView>
-
-      <Text style={styles.label}>MUISTIINPANO</Text>
-      <TextInput
-        style={[styles.input, styles.multiline]}
-        value={note}
-        onChangeText={setNote}
-        multiline
-        editable={!saving}
-        placeholder="Mitä teit tässä vaiheessa?"
-        placeholderTextColor={colors.textMuted}
-      />
-
-      {fields.includes("weight") && (
-        <>
-          <Text style={styles.label}>PAINO (G)</Text>
-          <TextInput
-            style={styles.input}
-            value={weight}
-            onChangeText={setWeight}
-            keyboardType="numeric"
-            editable={!saving}
-          />
-        </>
-      )}
-
-      {fields.includes("kiln") && (
-        <>
-          <Text style={styles.label}>UUNILÄMPÖTILA (°C)</Text>
-          <TextInput
-            style={styles.input}
-            value={kilnTemp}
-            onChangeText={setKilnTemp}
-            keyboardType="numeric"
-            editable={!saving}
-          />
-
-          <Text style={styles.label}>POLTTO-OHJELMA</Text>
-          <TextInput
-            style={styles.input}
-            value={firingProgram}
-            onChangeText={setFiringProgram}
-            editable={!saving}
-          />
-        </>
-      )}
-
-      {fields.includes("glaze") && (
-        <>
-          <Text style={styles.label}>LASITE / ENKOOPIN NIMI</Text>
-          <TextInput
-            style={styles.input}
-            value={glazeName}
-            onChangeText={setGlazeName}
-            editable={!saving}
-          />
-
-          <Text style={styles.label}>LEVITYSTAPA</Text>
-          <TextInput
-            style={styles.input}
-            value={glazeMethod}
-            onChangeText={setGlazeMethod}
-            editable={!saving}
-          />
-        </>
-      )}
-
-      {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
-
-      <Pressable
-        style={[styles.saveButton, saving && styles.disabled]}
-        onPress={handleSave}
-        disabled={saving || !!errorMsg && !stepId}
-      >
-        <Text style={styles.saveText}>
-          {saving ? "Tallennetaan..." : "Tallenna muutokset"}
-        </Text>
-      </Pressable>
-    </ScrollView>
+        </ScrollView>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
