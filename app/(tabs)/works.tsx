@@ -5,6 +5,7 @@ import { Piece, PieceStatus, PIECE_STATUS_LABELS } from "@/types";
 import { listPieces } from "@/lib/data";
 import { PieceCard } from "@/components/PieceCard";
 import { colors, radius, spacing } from "@/constants/theme";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterValue = "all" | PieceStatus;
 
@@ -46,7 +47,7 @@ export default function WorksScreen() {
   );
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
       <Text style={styles.title}>Omat työt</Text>
 
       <View style={styles.filterRow}>
@@ -58,7 +59,9 @@ export default function WorksScreen() {
               onPress={() => setFilter(f.value)}
               style={[styles.chip, active && styles.chipActive]}
             >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{f.label}</Text>
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                {f.label}
+              </Text>
             </Pressable>
           );
         })}
@@ -71,14 +74,21 @@ export default function WorksScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         renderItem={({ item }) => (
-          <PieceCard piece={item} onPress={() => router.push(`/piece/${item.id}`)} />
+          <PieceCard
+            piece={item}
+            onPress={() => router.push(`/piece/${item.id}`)}
+          />
         )}
         ListEmptyComponent={
-          !loading ? <Text style={styles.empty}>Ei töitä tässä näkymässä.</Text> : null
+          !loading ? (
+            <Text style={styles.empty}>Ei töitä tässä näkymässä.</Text>
+          ) : null
         }
       />
-    </View>
+    </SafeAreaView>
   );
+  
+
 }
 
 const styles = StyleSheet.create({

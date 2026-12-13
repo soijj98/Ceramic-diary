@@ -7,6 +7,7 @@ import { listPieces } from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 import { PieceCard } from "@/components/PieceCard";
 import { colors, radius, spacing } from "@/constants/theme";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -29,52 +30,57 @@ export default function HomeScreen() {
   );
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.headerRow}>
-        <Text style={styles.greeting}>Hei{firstName ? ` ${firstName}` : ""}! 👋</Text>
-        <View style={styles.avatar} />
-      </View>
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <ScrollView  
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headerRow}>
+          <Text style={styles.greeting}>Hei{firstName ? ` ${firstName}` : ""}! 👋</Text>
+          <View style={styles.avatar} />
+        </View>
 
-      <View style={styles.searchBar}>
-        <Ionicons name="search" size={16} color={colors.textMuted} />
-        <Text style={styles.searchPlaceholder}>Hae töitä, ideoita…</Text>
-      </View>
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={16} color={colors.textMuted} />
+          <Text style={styles.searchPlaceholder}>Hae töitä, ideoita…</Text>
+        </View>
 
-      <View style={styles.quickActions}>
-        <QuickAction
-          icon="add-circle-outline"
-          label="Uusi työ"
-          onPress={() => router.push("/piece/new")}
-        />
-        <QuickAction
-          icon="bulb-outline"
-          label="Ideat"
-          onPress={() => router.push("/(tabs)/ideas")}
-        />
-      </View>
+        <View style={styles.quickActions}>
+          <QuickAction
+            icon="add-circle-outline"
+            label="Uusi työ"
+            onPress={() => router.push("/piece/new")}
+          />
+          <QuickAction
+            icon="bulb-outline"
+            label="Ideat"
+            onPress={() => router.push("/(tabs)/ideas")}
+          />
+        </View>
 
-      <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>Viimeisimmät työt</Text>
-        <Pressable onPress={() => router.push("/(tabs)/works")}>
-          <Text style={styles.sectionLink}>Näytä kaikki</Text>
-        </Pressable>
-      </View>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Viimeisimmät työt</Text>
+          <Pressable onPress={() => router.push("/(tabs)/works")}>
+            <Text style={styles.sectionLink}>Näytä kaikki</Text>
+          </Pressable>
+        </View>
 
-      {pieces.length === 0 ? (
-        <Text style={styles.empty}>
-          Ei vielä yhtään työtä. Aloita painamalla "Uusi työ".
-        </Text>
-      ) : (
-        <FlatList
-          data={pieces.slice(0, 5)}
-          keyExtractor={(item) => item.id}
-          scrollEnabled={false}
-          renderItem={({ item }) => (
-            <PieceCard piece={item} onPress={() => router.push(`/piece/${item.id}`)} />
-          )}
-        />
-      )}
-    </ScrollView>
+        {pieces.length === 0 ? (
+          <Text style={styles.empty}>
+            Ei vielä yhtään työtä. Aloita painamalla "Uusi työ".
+          </Text>
+        ) : (
+          <FlatList
+            data={pieces.slice(0, 5)}
+            keyExtractor={(item) => item.id}
+            scrollEnabled={false}
+            renderItem={({ item }) => (
+              <PieceCard piece={item} onPress={() => router.push(`/piece/${item.id}`)} />
+            )}
+          />
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
