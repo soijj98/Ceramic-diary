@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, Platform } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ALL_STEP_TYPES, StepType, STEP_TYPE_FIELDS, STEP_TYPE_LABELS } from "@/types";
 import { createStep, pickPhotos, takePhoto, uploadStepPhoto } from "@/lib/data";
 import { Alert } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { colors, radius, spacing } from "@/constants/theme";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function AddStepScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -137,142 +138,148 @@ export default function AddStepScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Pressable onPress={goBackSafely} hitSlop={8}>
-        <Text style={styles.back}>← Takaisin</Text>
-      </Pressable>
-      <Text style={styles.pageTitle}>Lisää vaihe</Text>
-
-     <Text style={styles.label}>VAIHE</Text>
-     <View style={styles.chipRow}>
-          {ALL_STEP_TYPES.map((type) => {
-            const active = type === stepType;
-            return (
-              <Pressable
-                key={type}
-                onPress={() => setStepType(type)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {STEP_TYPE_LABELS[type]}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <Text style={styles.label}> KUVAT </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.galleryContainer}>
-          <Pressable style={styles.addPhotoBox} onPress={handlePhotoOptions}>
-            <Text style={styles.addPhotosPlus}>+</Text>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+    >
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <ScrollView style={styles.container} 
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+          >
+          <Pressable onPress={goBackSafely} hitSlop={8}>
+            <Text style={styles.back}>← Takaisin</Text>
           </Pressable>
+          <Text style={styles.pageTitle}>Lisää vaihe</Text>
 
-          {localPhotos.map((uri, index) => (
-            <View key={uri + index} style={styles.imageWrapper}>
-              <Image source={{ uri }} style={styles.thumbnail} />
+        <Text style={styles.label}>VAIHE</Text>
+        <View style={styles.chipRow}>
+              {ALL_STEP_TYPES.map((type) => {
+                const active = type === stepType;
+                return (
+                  <Pressable
+                    key={type}
+                    onPress={() => setStepType(type)}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {STEP_TYPE_LABELS[type]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
-              <Pressable style={styles.deleteBadge} onPress={() => removePhoto(index)}>
-                  <Text style={styles.badgeText}>X</Text>
+            <Text style={styles.label}> KUVAT </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.galleryContainer}>
+              <Pressable style={styles.addPhotoBox} onPress={handlePhotoOptions}>
+                <Text style={styles.addPhotosPlus}>+</Text>
               </Pressable>
 
-              <View style={styles.moveArrows}>
-                {index > 0 ? (
-                  <Pressable style={styles.arrowBtn} onPress={() => movePhoto(index, 'left')}>
-                    <Text style={styles.arrowText}>--</Text>
+              {localPhotos.map((uri, index) => (
+                <View key={uri + index} style={styles.imageWrapper}>
+                  <Image source={{ uri }} style={styles.thumbnail} />
+
+                  <Pressable style={styles.deleteBadge} onPress={() => removePhoto(index)}>
+                      <Text style={styles.badgeText}>X</Text>
                   </Pressable>
-                  ) : <View style={styles.arrowBtnEmpty} />}
 
-                  {index < localPhotos.length - 1 ? (
-                    <Pressable style={styles.arrowBtn} onPress={() => movePhoto(index, 'right')}>
-                      <Text style={styles.arrowText}>oikea</Text>
-                    </Pressable>
-                  ) : <View style={styles.arrowBtnEmpty} />}
-                
-              </View>
-            </View>
-          ))}
+                  <View style={styles.moveArrows}>
+                    {index > 0 ? (
+                      <Pressable style={styles.arrowBtn} onPress={() => movePhoto(index, 'left')}>
+                        <Text style={styles.arrowText}>--</Text>
+                      </Pressable>
+                      ) : <View style={styles.arrowBtnEmpty} />}
+
+                      {index < localPhotos.length - 1 ? (
+                        <Pressable style={styles.arrowBtn} onPress={() => movePhoto(index, 'right')}>
+                          <Text style={styles.arrowText}>oikea</Text>
+                        </Pressable>
+                      ) : <View style={styles.arrowBtnEmpty} />}
+                    
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+            
+            <Text style={styles.label}>MUISTIINPANO</Text>
+            <TextInput
+              style={[styles.input, styles.multiline]}
+              value={note}
+              onChangeText={setNote}
+              placeholder="Mitä teit tässä vaiheessa?"
+              placeholderTextColor={colors.textMuted}
+              multiline
+            />
+
+            {fields.includes("weight") && (
+              <>
+                <Text style={styles.label}>PAINO (G)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={weight}
+                  onChangeText={setWeight}
+                  keyboardType="numeric"
+                  placeholder="Esim. 410"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </>
+            )}
+
+            {fields.includes("kiln") && (
+              <>
+                <Text style={styles.label}>UUNILÄMPÖTILA (°C)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={kilnTemp}
+                  onChangeText={setKilnTemp}
+                  keyboardType="numeric"
+                  placeholder="Esim. 1000"
+                  placeholderTextColor={colors.textMuted}
+                />
+                <Text style={styles.label}>POLTTOPOHJELMA</Text>
+                <TextInput
+                  style={styles.input}
+                  value={firingProgram}
+                  onChangeText={setFiringProgram}
+                  placeholder="Esim. Hidas nosto, 8h"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </>
+            )}
+
+            {fields.includes("glaze") && (
+              <>
+                <Text style={styles.label}>LASITE / ENKOOPIN NIMI</Text>
+                <TextInput
+                  style={styles.input}
+                  value={glazeName}
+                  onChangeText={setGlazeName}
+                  placeholder="Esim. P30"
+                  placeholderTextColor={colors.textMuted}
+                />
+                <Text style={styles.label}>LEVITYSTAPA</Text>
+                <TextInput
+                  style={styles.input}
+                  value={glazeMethod}
+                  onChangeText={setGlazeMethod}
+                  placeholder="Esim. Kastaminen, sivellin, ruiskutus"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </>
+            )}
+
+            {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
+          
+            <Pressable style={styles.button} onPress={handleSave} disabled={saving}>
+              <Text style={styles.buttonText}>{saving ? "Tallennetaan..." : "Tallenna vaihe" }</Text>
+            </Pressable>
         </ScrollView>
-        
-        <Text style={styles.label}>MUISTIINPANO</Text>
-        <TextInput
-          style={[styles.input, styles.multiline]}
-          value={note}
-          onChangeText={setNote}
-          placeholder="Mitä teit tässä vaiheessa?"
-          placeholderTextColor={colors.textMuted}
-          multiline
-        />
-
-        {fields.includes("weight") && (
-          <>
-            <Text style={styles.label}>PAINO (G)</Text>
-            <TextInput
-              style={styles.input}
-              value={weight}
-              onChangeText={setWeight}
-              keyboardType="numeric"
-              placeholder="Esim. 410"
-              placeholderTextColor={colors.textMuted}
-            />
-          </>
-        )}
-
-        {fields.includes("kiln") && (
-          <>
-            <Text style={styles.label}>UUNILÄMPÖTILA (°C)</Text>
-            <TextInput
-              style={styles.input}
-              value={kilnTemp}
-              onChangeText={setKilnTemp}
-              keyboardType="numeric"
-              placeholder="Esim. 1000"
-              placeholderTextColor={colors.textMuted}
-            />
-            <Text style={styles.label}>POLTTOPOHJELMA</Text>
-            <TextInput
-              style={styles.input}
-              value={firingProgram}
-              onChangeText={setFiringProgram}
-              placeholder="Esim. Hidas nosto, 8h"
-              placeholderTextColor={colors.textMuted}
-            />
-          </>
-        )}
-
-        {fields.includes("glaze") && (
-          <>
-            <Text style={styles.label}>LASITE / ENKOOPIN NIMI</Text>
-            <TextInput
-              style={styles.input}
-              value={glazeName}
-              onChangeText={setGlazeName}
-              placeholder="Esim. P30"
-              placeholderTextColor={colors.textMuted}
-            />
-            <Text style={styles.label}>LEVITYSTAPA</Text>
-            <TextInput
-              style={styles.input}
-              value={glazeMethod}
-              onChangeText={setGlazeMethod}
-              placeholder="Esim. Kastaminen, sivellin, ruiskutus"
-              placeholderTextColor={colors.textMuted}
-            />
-          </>
-        )}
-
-        {/* <Text style={styles.label}>KUVAT</Text>
-        <Pressable style={styles.secondaryButton} onPress={handleAddPhoto}>
-          <Text style={styles.secondaryButtonText}>
-            {localPhotos.length > 0 ? `+ Lisää kuva (${localPhotos.length} valittu)` : "+ Lisää kuva" }
-          </Text>
-        </Pressable> */}
-
-        {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
-      
-        <Pressable style={styles.button} onPress={handleSave} disabled={saving}>
-          <Text style={styles.buttonText}>{saving ? "Tallennetaan..." : "Tallenna vaihe" }</Text>
-        </Pressable>
-    </ScrollView>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, KeyboardAvoidingView, Platform} from "react-native";
 import { useRouter } from "expo-router";
 import { createPiece } from "@/lib/data";
 import { colors, radius, spacing } from "@/constants/theme";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function NewPieceScreen() {
   const router = useRouter();
@@ -37,58 +38,72 @@ export default function NewPieceScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Pressable onPress={() => router.back()} hitSlop={8}>
-        <Text style={styles.back}>← Takaisin</Text>
-      </Pressable>
+   <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+    >
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <ScrollView style={styles.container} 
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+          >
+          <Pressable onPress={() => router.back()} hitSlop={8}>
+            <Text style={styles.back}>← Takaisin</Text>
+          </Pressable>
 
-      <Text style={styles.title}>Uusi työ</Text>
+          <Text style={styles.title}>Uusi työ</Text>
 
-      <Text style={styles.label}>Nimi</Text>
-      <TextInput
-        style={styles.input}
-        value={title}
-        onChangeText={setTitle}
-        placeholder="Esim. Kahvikuppi"
-        placeholderTextColor={colors.textMuted}
-      />
+          <Text style={styles.label}>Nimi</Text>
+          <TextInput
+            style={styles.input}
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Esim. Kahvikuppi"
+            placeholderTextColor={colors.textMuted}
+          />
 
-      <Text style={styles.label}>Kuvaus</Text>
-      <TextInput
-        style={[styles.input, styles.multiline]}
-        value={description}
-        onChangeText={setDescription}
-        placeholder="Lyhyt kuvaus projektista"
-        placeholderTextColor={colors.textMuted}
-        multiline
-      />
+          <Text style={styles.label}>Kuvaus</Text>
+          <TextInput
+            style={[styles.input, styles.multiline]}
+            value={description}
+            onChangeText={setDescription}
+            placeholder="Lyhyt kuvaus projektista"
+            placeholderTextColor={colors.textMuted}
+            multiline
+          />
 
-      <Text style={styles.label}>Savityyppi</Text>
-      <TextInput
-        style={styles.input}
-        value={clayType}
-        onChangeText={setClayType}
-        placeholder="Esim. Kivitavara (800)"
-        placeholderTextColor={colors.textMuted}
-      />
+          <Text style={styles.label}>Savityyppi</Text>
+          <TextInput
+            style={styles.input}
+            value={clayType}
+            onChangeText={setClayType}
+            placeholder="Esim. Kivitavara (800)"
+            placeholderTextColor={colors.textMuted}
+          />
 
-      <Text style={styles.label}>Alkupaino (g)</Text>
-      <TextInput
-        style={styles.input}
-        value={startWeight}
-        onChangeText={setStartWeight}
-        keyboardType="numeric"
-        placeholder="Esim. 600"
-        placeholderTextColor={colors.textMuted}
-      />
+          <Text style={styles.label}>Alkupaino (g)</Text>
+          <TextInput
+            style={styles.input}
+            value={startWeight}
+            onChangeText={setStartWeight}
+            keyboardType="numeric"
+            placeholder="Esim. 600"
+            placeholderTextColor={colors.textMuted}
+          />
 
-      {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
+          {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
 
-      <Pressable style={styles.button} onPress={handleSave} disabled={saving}>
-        <Text style={styles.buttonText}>{saving ? "Tallennetaan…" : "Tallenna"}</Text>
-      </Pressable>
-    </ScrollView>
+          <Pressable style={styles.button} onPress={handleSave} disabled={saving}>
+            <Text style={styles.buttonText}>{saving ? "Tallennetaan…" : "Tallenna"}</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView> 
+    </KeyboardAvoidingView>
   );
+
 }
 
 const styles = StyleSheet.create({
