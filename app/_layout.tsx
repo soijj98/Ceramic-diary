@@ -13,11 +13,26 @@ function RootLayoutNav() {
   useEffect(() => {
     if (loading) return;
 
-    const inAuthGroup = segments[0] === "(auth)";
+    const currentRoute = segments[0];
 
-    if (!session && !inAuthGroup) {
+    const inAuthGroup = currentRoute === "(auth)";
+
+    const isPublicRoute = [
+      "login",
+      "signup",
+      "forgot-password",
+      "reset-password",
+    ].includes(currentRoute ?? "");
+
+    const isResetPassword = currentRoute === "reset-password";
+
+    if (!session && !inAuthGroup && !isPublicRoute) {
       router.replace("/login");
-    } else if (session && inAuthGroup) {
+    } else if (
+      session && 
+      (inAuthGroup || isPublicRoute) &&
+      !isResetPassword
+    ) {
       router.replace("/(tabs)");
     }
   }, [session, loading, segments]);

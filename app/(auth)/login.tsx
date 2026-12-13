@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -16,9 +17,11 @@ import { colors, radius, spacing } from "@/constants/theme";
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
+
   const [mode, setMode] = useState<"welcome" | "form">("welcome");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -27,11 +30,12 @@ export default function LoginScreen() {
       setErrorMsg("Täytä sähköposti ja salasana.");
       return;
     }
+
     setLoading(true);
     setErrorMsg(null);
+
     try {
       await signIn(email.trim(), password);
-      // Root layout redirects to (tabs) automatically once session updates.
     } catch (err: any) {
       setErrorMsg(err?.message ?? "Kirjautuminen epäonnistui.");
     } finally {
@@ -43,18 +47,36 @@ export default function LoginScreen() {
     return (
       <View style={styles.hero}>
         <View style={styles.heroTop}>
-          <Text style={styles.heroTitle}>Keramiikka{"\n"}päiväkirja</Text>
-          <Text style={styles.heroSubtitle}>Tallenna. Kehitä. Jaa.</Text>
+          <Text style={styles.heroTitle}>
+            Keramiikka{"\n"}päiväkirja
+          </Text>
+          <Text style={styles.heroSubtitle}>
+            Tallenna. Kehitä. Jaa.
+          </Text>
         </View>
 
         <View style={styles.heroButtons}>
-          <Pressable style={styles.primaryButton} onPress={() => setMode("form")}>
-            <Text style={styles.primaryButtonText}>Kirjaudu sisään</Text>
+          <Pressable
+            style={styles.primaryButton}
+            onPress={() => setMode("form")}
+          >
+            <Text style={styles.primaryButtonText}>
+              Kirjaudu sisään
+            </Text>
           </Pressable>
-          <Pressable style={styles.secondaryButton} onPress={() => router.push("/signup")}>
-            <Text style={styles.secondaryButtonText}>Luo uusi tili</Text>
+
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => router.push("/signup")}
+          >
+            <Text style={styles.secondaryButtonText}>
+              Luo uusi tili
+            </Text>
           </Pressable>
-          <Text style={styles.heroFooter}>Kaikki keramiikkasi yhdessä paikassa ♡</Text>
+
+          <Text style={styles.heroFooter}>
+            Kaikki keramiikkasi yhdessä paikassa ♡
+          </Text>
         </View>
       </View>
     );
@@ -79,30 +101,64 @@ export default function LoginScreen() {
           onChangeText={setEmail}
           autoCapitalize="none"
           keyboardType="email-address"
+          autoComplete="email"
           placeholder="sina@esimerkki.fi"
           placeholderTextColor={colors.textMuted}
         />
 
         <Text style={styles.label}>Salasana</Text>
-        <TextInput
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          placeholder="••••••••"
-          placeholderTextColor={colors.textMuted}
-        />
+
+        <View style={styles.passwordContainer}>
+          <TextInput
+            style={styles.passwordInput}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="current-password"
+            placeholder="••••••••"
+            placeholderTextColor={colors.textMuted}
+          />
+
+          <Pressable
+            onPress={() => setShowPassword(!showPassword)}
+            style={styles.showPasswordButton}
+            hitSlop={10}
+          >
+            <Text style={styles.showPasswordText}>
+              {showPassword ? "Piilota" : "Näytä"}
+            </Text>
+          </Pressable>
+        </View>
+
+        <Pressable
+          style={styles.forgotLink}
+          onPress={() => router.push("/forgot-password")}
+        >
+          <Text style={styles.forgotLinkText}>
+            Unohditko salasanasi?
+          </Text>
+        </Pressable>
 
         {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
 
-        <Pressable style={styles.primaryButtonDark} onPress={handleLogin} disabled={loading}>
+        <Pressable
+          style={styles.primaryButtonDark}
+          onPress={handleLogin}
+          disabled={loading}
+        >
           <Text style={styles.primaryButtonText}>
             {loading ? "Kirjaudutaan…" : "Kirjaudu sisään"}
           </Text>
         </Pressable>
 
-        <Pressable onPress={() => router.push("/signup")} style={styles.switchLink}>
-          <Text style={styles.switchLinkText}>Ei vielä tiliä? Luo uusi tili</Text>
+        <Pressable
+          onPress={() => router.push("/signup")}
+          style={styles.switchLink}
+        >
+          <Text style={styles.switchLinkText}>
+            Ei vielä tiliä? Luo uusi tili
+          </Text>
         </Pressable>
       </SafeAreaView>
     </KeyboardAvoidingView>
@@ -116,7 +172,6 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     paddingTop: spacing.xl,
   },
-
   hero: {
     flex: 1,
     backgroundColor: colors.heroDark,
@@ -212,6 +267,38 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     fontSize: 16,
     color: colors.text,
+  },
+  passwordContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+  },
+  passwordInput: {
+    flex: 1,
+    padding: spacing.sm,
+    fontSize: 16,
+    color: colors.text,
+  },
+  showPasswordButton: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  showPasswordText: {
+    color: colors.accent,
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  forgotLink: {
+    alignSelf: "flex-end",
+    marginTop: spacing.sm,
+  },
+  forgotLinkText: {
+    color: colors.accent,
+    fontWeight: "600",
+    fontSize: 13,
   },
   error: {
     color: colors.danger,
