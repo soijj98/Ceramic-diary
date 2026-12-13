@@ -82,7 +82,7 @@ export default function WorksScreen() {
         ListEmptyComponent={
           !loading ? (
             <Text style={styles.empty}>Ei töitä tässä näkymässä.</Text>
-          ) : null
+          ) : undefined
         }
       />
     </SafeAreaView>

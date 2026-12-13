@@ -4,6 +4,7 @@ import { useFocusEffect } from "expo-router";
 import { listPieces } from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 import { colors, radius, spacing } from "@/constants/theme";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();
@@ -28,31 +29,33 @@ export default function ProfileScreen() {
   const fullName = (user?.user_metadata?.full_name as string | undefined) ?? "Sinun nimesi";
 
   return (
-    <View style={styles.container}>
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>🏺</Text>
-      </View>
-
-      <Text style={styles.name}>{fullName}</Text>
-      <Text style={styles.subtitle}>{user?.email}</Text>
-
-      <View style={styles.statsRow}>
-        <View style={styles.statBox}>
-          <Text style={styles.statNumber}>{pieceCount ?? "–"}</Text>
-          <Text style={styles.statLabel}>Työtä</Text>
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <View style={styles.container}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>🏺</Text>
         </View>
-        <View style={styles.statBox}>
-          <Text style={styles.statNumber}>
-            {claySum !== null ? `${(claySum / 1000).toFixed(1)} kg` : "–"}
-          </Text>
-          <Text style={styles.statLabel}>Käytetty savi</Text>
-        </View>
-      </View>
 
-      <Pressable style={styles.signOutButton} onPress={signOut}>
-        <Text style={styles.signOutText}>Kirjaudu ulos</Text>
-      </Pressable>
-    </View>
+        <Text style={styles.name}>{fullName}</Text>
+        <Text style={styles.subtitle}>{user?.email}</Text>
+
+        <View style={styles.statsRow}>
+          <View style={styles.statBox}>
+            <Text style={styles.statNumber}>{pieceCount ?? "–"}</Text>
+            <Text style={styles.statLabel}>Työtä</Text>
+          </View>
+          <View style={styles.statBox}>
+            <Text style={styles.statNumber}>
+              {claySum !== null ? `${(claySum / 1000).toFixed(1)} kg` : "–"}
+            </Text>
+            <Text style={styles.statLabel}>Käytetty savi</Text>
+          </View>
+        </View>
+
+        <Pressable style={styles.signOutButton} onPress={signOut}>
+          <Text style={styles.signOutText}>Kirjaudu ulos</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
   );
 }
 

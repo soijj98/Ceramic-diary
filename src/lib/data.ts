@@ -2,6 +2,8 @@ import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from 'expo-image-manipulator'
 import { supabase, STORAGE_BUCKET } from "@/lib/supabase";
 import { Idea, Piece, PieceStatus, Step, StepPhoto, StepType, StepWithPhotos } from "@/types";
+import * as FileSystem from "expo-file-system/legacy";
+import { decode } from "base64-arraybuffer";
 
 // ---- Pieces ----
 
@@ -163,81 +165,112 @@ export async function deleteStep(stepId: string): Promise<void> {
   if (stepError) throw stepError;
 }
 
-export async function pickPhoto(): Promise<string | null> {
+async function preparePhoto(uri: string): Promise<string> {
+  const context = ImageManipulator.ImageManipulator.manipulate(uri);
+
+  context.resize({ width: 1080 });
+
+  const image = await context.renderAsync();
+
+  const result = await image.saveAsync({
+    compress: 0.7,
+    format: ImageManipulator.SaveFormat.JPEG,
+  });
+
+  return result.uri;
+}
+
+export async function pickPhotos(): Promise<string[]> {
   const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images"],
+    quality: 0.7,
+    allowsMultipleSelection: true,
+    selectionLimit: 0,
+  });
+
+  if (result.canceled) return [];
+
+  return Promise.all(
+    result.assets.map((asset) => preparePhoto(asset.uri))
+  );
+}
+
+export async function pickPhoto(): Promise<string | null> {
+  const photos = await pickPhotos();
+  return photos[0] ?? null;
+}
+
+export async function takePhoto(): Promise<string | null> {
+  const permission =
+    await ImagePicker.requestCameraPermissionsAsync();
+
+  if (!permission.granted) {
+    throw new Error("Kameran käyttö vaatii käyttöluvan.");
+  }
+
+  const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ImagePicker.MediaTypeOptions.Images,
     quality: 0.7,
   });
 
-  if (!result.canceled) {
-    const originalUri = result.assets[0].uri;
+  if (result.canceled) return null;
 
-    const manipResult = await ImageManipulator.manipulateAsync(
-      originalUri,
-      [{ resize: { width: 1080 } }],
-      {
-        compress: 0.7,
-        format: ImageManipulator.SaveFormat.JPEG 
-      }
-    );
+  return preparePhoto(result.assets[0].uri);
+}
 
 
-    return manipResult.uri;
-  }
 
-    return null;
-  }
-
-
-export async function uploadStepPhoto(stepId: string, ownerId: string, uri: string
-
+export async function uploadStepPhoto(
+  stepId: string,
+  ownerId: string,
+  uri: string
 ): Promise<StepPhoto> {
-  
-    let fileExt = 'jpg';
-    if (uri.startsWith('data:image')) {
+  let fileExt = "jpg";
 
-      //MIME (Multipurpose Internet Mail Extensions)
-      const mimeType = uri.split(';')[0].split(':')[1];
-      fileExt = mimeType.split('/')[1] || 'jpg';
-    } else {
-      fileExt = uri.split('.').pop()?.split("?")[0] ?? 'jpg';
-    }
-
-    const storagePath = `${ownerId}/${stepId}/${Date.now()}.${fileExt}`; 
-
-    const response = await fetch(uri);
-    if (!response.ok) {
-      throw new Error(`Kuvan lukeminen epäonnistui: ${response.status}`);
-    }
-
-    const blob = await response.blob();
-
-    const { error: uploadError } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .upload(storagePath, blob, {
-        contentType: blob.type || `image/${fileExt}`,
-        upsert: false,
-      });
-
-    if (uploadError) {
-      throw uploadError;
-    }
-
-    const { data, error } = await supabase
-      .from("step_photos")
-      .insert({
-        step_id: stepId,
-        storage_path: storagePath,
-      })
-      .select()
-      .single();
-  
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  if (uri.startsWith("data:image")) {
+    const mimeType = uri.split(";")[0].split(":")[1];
+    fileExt = mimeType.split("/")[1] || "jpg";
+  } else {
+    fileExt = uri.split(".").pop()?.split("?")[0] ?? "jpg";
   }
+
+  const storagePath = `${ownerId}/${stepId}/${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2)}.${fileExt}`;
+
+  const base64 = await FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+
+  const arrayBuffer = decode(base64);
+
+  const { error: uploadError } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(storagePath, arrayBuffer, {
+      contentType: `image/${fileExt}`,
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw uploadError;
+  }
+
+  const { data, error } = await supabase
+    .from("step_photos")
+    .insert({
+      step_id: stepId,
+      storage_path: storagePath,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
+
 
 export async function getStepWithPhotos(
   stepId: string

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -21,7 +22,8 @@ import {
 import {
   deleteStepPhoto,
   getStepWithPhotos,
-  pickPhoto,
+  pickPhotos,
+  takePhoto,
   updateStep,
   uploadStepPhoto,
 } from "@/lib/data";
@@ -107,15 +109,52 @@ export default function EditStepScreen() {
     };
   }, [id, stepId]);
 
-  async function addPhoto() {
-    try {
-      const uri = await pickPhoto();
-      if (uri) setNewPhotos((prev) => [...prev, uri]);
-    } catch (err) {
-      console.error(err);
-      setErrorMsg("Kuvan valitseminen epäonnistui.");
+ 
+async function addPhotos() {
+  try {
+    const photos = await pickPhotos();
+
+    if (photos.length > 0) {
+      setNewPhotos((prev) => [...prev, ...photos]);
     }
+  } catch (err) {
+    console.error(err);
+    setErrorMsg("Kuvien valitseminen epäonnistui.");
   }
+}
+
+async function takeNewPhoto() {
+  try {
+    const uri = await takePhoto();
+
+    if (uri) {
+      setNewPhotos((prev) => [...prev, uri]);
+    }
+  } catch (err) {
+    console.error(err);
+    setErrorMsg(
+      err instanceof Error ? err.message : "Kuvaaminen epäonnistui."
+    );
+  }
+}
+
+function handlePhotoOptions() {
+  Alert.alert("Lisää kuvia", "Mistä haluat lisätä kuvia?", [
+    {
+      text: "Galleria",
+      onPress: addPhotos,
+    },
+    {
+      text: "Kamera",
+      onPress: takeNewPhoto,
+    },
+    {
+      text: "Peruuta",
+      style: "cancel",
+    },
+  ]);
+}
+
 
   function removeSavedPhoto(photo: StepPhoto) {
     setSavedPhotos((prev) => prev.filter((p) => p.id !== photo.id));
@@ -230,7 +269,7 @@ export default function EditStepScreen() {
       <ScrollView horizontal contentContainerStyle={styles.gallery}>
         <Pressable
           style={styles.addPhoto}
-          onPress={addPhoto}
+          onPress={handlePhotoOptions}
           disabled={saving}
         >
           <Text style={styles.plus}>+</Text>

@@ -28,7 +28,7 @@ export default function TabsLayout() {
         options={{
           title: "Koti",
           tabBarIcon: ({ color, size }) => (
-          <Ionicons name="home-outline" size={size} color={color} />
+          <Ionicons name="home-outline" size={size} color={String(color ?? "#000000")} />
           ),
         }}
       />
@@ -37,7 +37,7 @@ export default function TabsLayout() {
         options={{
           title: "Työt",
           tabBarIcon: ({ color, size }) => (
-          <Ionicons name="albums-outline" size={size} color={color} />
+          <Ionicons name="albums-outline" size={size} color={String(color ?? "#000000")} />
           ),
         }}
       />
@@ -65,7 +65,7 @@ export default function TabsLayout() {
         options={{
           title: "Ideat",
           tabBarIcon: ({ color, size }) => (
-          <Ionicons name="bulb-outline" size={size} color={color} />
+          <Ionicons name="bulb-outline" size={size} color={String(color ?? "#000000")} />
           ),
         }}
       />
@@ -74,7 +74,7 @@ export default function TabsLayout() {
         options={{
           title: "Profiili",
           tabBarIcon: ({ color, size }) => (
-          <Ionicons name="person-outline" size={size} color={color} />
+          <Ionicons name="person-outline" size={size} color={String(color ?? "#000000")} />
           ),
         }}
       />

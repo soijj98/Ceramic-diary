@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { colors, radius, spacing } from "@/constants/theme";
@@ -46,57 +47,62 @@ export default function SignupScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <Pressable onPress={() => router.back()} hitSlop={8}>
-        <Text style={styles.back}>← Takaisin</Text>
-      </Pressable>
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+      <SafeAreaView style={styles.container} edges={["top"]}>
+    
+    
+        <Pressable onPress={() => router.back()} hitSlop={8}>
+          <Text style={styles.back}>← Takaisin</Text>
+        </Pressable>
 
-      <Text style={styles.title}>Luo uusi tili</Text>
+        <Text style={styles.title}>Luo uusi tili</Text>
 
-      <Text style={styles.label}>Nimi</Text>
-      <TextInput
-        style={styles.input}
-        value={fullName}
-        onChangeText={setFullName}
-        placeholder="Etunimi Sukunimi"
-        placeholderTextColor={colors.textMuted}
-      />
+        <Text style={styles.label}>Nimi</Text>
+        <TextInput
+          style={styles.input}
+          value={fullName}
+          onChangeText={setFullName}
+          placeholder="Etunimi Sukunimi"
+          placeholderTextColor={colors.textMuted}
+        />
 
-      <Text style={styles.label}>Sähköposti</Text>
-      <TextInput
-        style={styles.input}
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        keyboardType="email-address"
-        placeholder="sina@esimerkki.fi"
-        placeholderTextColor={colors.textMuted}
-      />
+        <Text style={styles.label}>Sähköposti</Text>
+        <TextInput
+          style={styles.input}
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          placeholder="sina@esimerkki.fi"
+          placeholderTextColor={colors.textMuted}
+        />
 
-      <Text style={styles.label}>Salasana</Text>
-      <TextInput
-        style={styles.input}
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        placeholder="Vähintään 6 merkkiä"
-        placeholderTextColor={colors.textMuted}
-      />
+        <Text style={styles.label}>Salasana</Text>
+        <TextInput
+          style={styles.input}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          placeholder="Vähintään 6 merkkiä"
+          placeholderTextColor={colors.textMuted}
+        />
 
-      {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
-      {infoMsg && <Text style={styles.info}>{infoMsg}</Text>}
+        {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
+        {infoMsg && <Text style={styles.info}>{infoMsg}</Text>}
 
-      <Pressable style={styles.button} onPress={handleSignup} disabled={loading}>
-        <Text style={styles.buttonText}>{loading ? "Luodaan…" : "Luo tili"}</Text>
-      </Pressable>
+        <Pressable style={styles.button} onPress={handleSignup} disabled={loading}>
+          <Text style={styles.buttonText}>{loading ? "Luodaan…" : "Luo tili"}</Text>
+        </Pressable>
 
-      <Pressable onPress={() => router.replace("/login")} style={styles.switchLink}>
-        <Text style={styles.switchLinkText}>Onko sinulla jo tili? Kirjaudu sisään</Text>
-      </Pressable>
-    </KeyboardAvoidingView>
+        <Pressable onPress={() => router.replace("/login")} style={styles.switchLink}>
+          <Text style={styles.switchLinkText}>Onko sinulla jo tili? Kirjaudu sisään</Text>
+        </Pressable>
+       </SafeAreaView>
+ 
+      </KeyboardAvoidingView>
   );
 }
 

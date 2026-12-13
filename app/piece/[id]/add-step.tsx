@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ALL_STEP_TYPES, StepType, STEP_TYPE_FIELDS, STEP_TYPE_LABELS } from "@/types";
-import { createStep, pickPhoto, uploadStepPhoto } from "@/lib/data";
+import { createStep, pickPhotos, takePhoto, uploadStepPhoto } from "@/lib/data";
+import { Alert } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { colors, radius, spacing } from "@/constants/theme";
 
@@ -78,14 +79,47 @@ export default function AddStepScreen() {
     //if (!pendingStepId || !user) return;
     
     try {
-      const uri = await pickPhoto();
+      const photos = await pickPhotos();
+
+      if (photos.length > 0) {
+        setLocalPhotos((prev) => [...prev, ...photos]);
+      }
+    } catch (err) {
+      setErrorMsg("Kuvan valitseminen epäonnistui.");
+      console.error(err);
+    }
+  }
+
+  async function handleTakePhoto() {
+    try {
+      const uri = await takePhoto();
+
       if (uri) {
         setLocalPhotos((prev) => [...prev, uri]);
       }
     } catch (err) {
-      setErrorMsg("Kuvan lataus epäonnistui.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Kuvaaminen epäonnistui."
+      );
       console.error(err);
     }
+  }
+
+  function handlePhotoOptions() {
+    Alert.alert("Lisää kuvia", "Mistä haluat lisätä kuvia?", [
+      {
+        text: "Galleria",
+        onPress: handleAddPhoto,
+      },
+      {
+        text: "Kamera",
+        onPress: handleTakePhoto
+      },
+      {
+        text: "Peruuta",
+        style: "cancel",
+      },
+    ]);
   }
 
   const movePhoto = (index: number, direction: 'left' | 'right') => {
@@ -129,7 +163,7 @@ export default function AddStepScreen() {
 
         <Text style={styles.label}> KUVAT </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.galleryContainer}>
-          <Pressable style={styles.addPhotoBox} onPress={handleAddPhoto}>
+          <Pressable style={styles.addPhotoBox} onPress={handlePhotoOptions}>
             <Text style={styles.addPhotosPlus}>+</Text>
           </Pressable>
 

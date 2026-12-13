@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { colors, radius, spacing } from "@/constants/theme";
@@ -64,49 +65,58 @@ export default function LoginScreen() {
       style={styles.formContainer}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <Pressable onPress={() => setMode("welcome")} hitSlop={8}>
-        <Text style={styles.back}>← Takaisin</Text>
-      </Pressable>
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <Pressable onPress={() => setMode("welcome")} hitSlop={8}>
+          <Text style={styles.back}>← Takaisin</Text>
+        </Pressable>
 
-      <Text style={styles.formTitle}>Kirjaudu sisään</Text>
+        <Text style={styles.formTitle}>Kirjaudu sisään</Text>
 
-      <Text style={styles.label}>Sähköposti</Text>
-      <TextInput
-        style={styles.input}
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        keyboardType="email-address"
-        placeholder="sina@esimerkki.fi"
-        placeholderTextColor={colors.textMuted}
-      />
+        <Text style={styles.label}>Sähköposti</Text>
+        <TextInput
+          style={styles.input}
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          placeholder="sina@esimerkki.fi"
+          placeholderTextColor={colors.textMuted}
+        />
 
-      <Text style={styles.label}>Salasana</Text>
-      <TextInput
-        style={styles.input}
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        placeholder="••••••••"
-        placeholderTextColor={colors.textMuted}
-      />
+        <Text style={styles.label}>Salasana</Text>
+        <TextInput
+          style={styles.input}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          placeholder="••••••••"
+          placeholderTextColor={colors.textMuted}
+        />
 
-      {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
+        {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
 
-      <Pressable style={styles.primaryButtonDark} onPress={handleLogin} disabled={loading}>
-        <Text style={styles.primaryButtonText}>
-          {loading ? "Kirjaudutaan…" : "Kirjaudu sisään"}
-        </Text>
-      </Pressable>
+        <Pressable style={styles.primaryButtonDark} onPress={handleLogin} disabled={loading}>
+          <Text style={styles.primaryButtonText}>
+            {loading ? "Kirjaudutaan…" : "Kirjaudu sisään"}
+          </Text>
+        </Pressable>
 
-      <Pressable onPress={() => router.push("/signup")} style={styles.switchLink}>
-        <Text style={styles.switchLinkText}>Ei vielä tiliä? Luo uusi tili</Text>
-      </Pressable>
+        <Pressable onPress={() => router.push("/signup")} style={styles.switchLink}>
+          <Text style={styles.switchLinkText}>Ei vielä tiliä? Luo uusi tili</Text>
+        </Pressable>
+      </SafeAreaView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+    padding: spacing.md,
+    paddingTop: spacing.xl,
+  },
+
   hero: {
     flex: 1,
     backgroundColor: colors.heroDark,
@@ -149,7 +159,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontWeight: "700",
     fontSize: 16,
-    color: "#FFF8EE",
+    color: "#000000",
   },
   secondaryButton: {
     borderWidth: 1,
