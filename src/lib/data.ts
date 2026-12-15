@@ -128,6 +128,7 @@ export async function createStep(input: {
   return data;
 }
 
+
 export async function deleteStep(stepId: string): Promise<void> {
   // Haetaan ensin kuvat
   const { data: photos, error: photosError } = await supabase
@@ -349,4 +350,135 @@ export async function createIdea(input: {
   const { data, error } = await supabase.from("ideas").insert(input).select().single();
   if (error) throw error;
   return data;
+}
+
+
+
+export interface ProfileGalleryPhoto {
+  id: string;
+  storage_path: string;
+  image_url: string;
+  step_type: StepType;
+  piece_id: string;
+  piece_title: string;
+  created_at: string;
+}
+
+export async function getPieceCount(): Promise<number> {
+  const { count, error } = await supabase
+    .from("pieces")
+    .select("*", { count: "exact", head: true });
+
+  if (error) throw error;
+
+  return count ?? 0;
+}
+
+export async function getProfileGalleryPhotos(
+  page: number = 0,
+  pageSize: number = 12,
+  stepType?: StepType
+): Promise<{ photos: ProfileGalleryPhoto[]; total: number }> {
+
+  let query = supabase
+    .from("step_photos")
+    .select(
+      `
+        id,
+        storage_path,
+        created_at,
+        steps!inner (
+          piece_id,
+          step_type,
+          pieces (
+            title
+          )
+        )
+      `,
+      { count: "exact" }
+    )
+    .order("created_at", { ascending: false });
+
+  if (stepType) {
+    query = query.eq("steps.step_type", stepType);
+  }
+
+  const { data, error, count } = await query.range(
+    page * pageSize,
+    page * pageSize + pageSize - 1
+  );
+
+  if (error) throw error;
+
+  const rows = (data ?? []) as unknown as Array<{
+    id: string;
+    storage_path: string;
+    created_at: string;
+    steps: {
+      piece_id: string;
+      step_type: StepType;
+      pieces: { title: string } | null;
+    };
+  }>;
+
+  const photos = await Promise.all(
+    rows.map(async (photo) => {
+      const { data: signed, error: signedError } =
+        await supabase.storage
+          .from(STORAGE_BUCKET)
+          .createSignedUrl(
+            photo.storage_path,
+            3600,
+            {
+              transform: {
+                width: 400,
+                height: 480,
+                resize: "cover",
+                quality: 65,
+              },
+            }
+          );
+
+      if (signedError) {
+        console.warn("Kuvan lataus epäonnistui:", signedError.message);
+        return null;
+      }
+
+      return {
+        id: photo.id,
+        storage_path: photo.storage_path,
+        image_url: signed.signedUrl,
+        step_type: photo.steps.step_type,
+        piece_id: photo.steps.piece_id,
+        piece_title: photo.steps.pieces?.title ?? "Nimetön työ",
+        created_at: photo.created_at,
+      };
+    })
+  );
+
+  return {
+    photos: photos.filter(
+      (photo): photo is ProfileGalleryPhoto => photo !== null
+    ),
+    total: count ?? 0,
+  };
+}
+
+export async function getProfilePhotoFullUrl(
+  storagePath: string
+): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .createSignedUrl(storagePath, 3600, {
+      transform: {
+        width: 1600,
+        height: 1920,
+        resize: "contain",
+        quality: 85,
+      },
+    });
+
+  if (error) throw error;
+
+  return data.signedUrl;
 }
