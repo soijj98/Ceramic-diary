@@ -8,20 +8,24 @@ export const PIECE_STATUS_LABELS: Record<PieceStatus, string> = {
 
 export type StepType =
   | "muotoilu"
+  | "dreijaus"
   | "kuivatus"
   | "raakapoltto"
   | "enkoopointi"
   | "lasitus"
   | "lasipoltto"
+  | "viimeistely"
   | "muu";
 
 export const STEP_TYPE_LABELS: Record<StepType, string> = {
   muotoilu: "Muotoilu",
+  dreijaus: "Dreijaus",
   kuivatus: "Kuivatus",
+  enkoopointi: "Enkooppi",
   raakapoltto: "Raakapoltto",
-  enkoopointi: "Enkoopointi",
   lasitus: "Lasitus",
-  lasipoltto: "Lasipoltto",
+  lasipoltto: "Lasituspoltto",
+  viimeistely: "Viimeistely",
   muu: "Muu vaihe",
 };
 
@@ -32,11 +36,13 @@ export const STEP_TYPE_FIELDS: Record<
   Array<"weight" | "kiln" | "glaze">
 > = {
   muotoilu: ["weight"],
+  dreijaus: ["weight"],
   kuivatus: ["weight"],
   raakapoltto: ["kiln"],
   enkoopointi: ["glaze"],
   lasitus: ["glaze"],
   lasipoltto: ["kiln"],
+  viimeistely: ["weight", "glaze"],
   muu: ["weight", "kiln", "glaze"],
 };
 

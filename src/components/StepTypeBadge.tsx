@@ -4,11 +4,13 @@ import { colors } from "@/constants/theme";
 
 const STEP_COLOR: Record<StepType, string> = {
   muotoilu: colors.accent,
+  dreijaus: colors.accent,
   kuivatus: "#B99C7B",
   raakapoltto: "#8C4A3B",
   enkoopointi: "#3E5C63",
   lasitus: "#3E5C63",
   lasipoltto: "#8C4A3B",
+  viimeistely: "#6B7A5A",
   muu: colors.textMuted,
 };
 

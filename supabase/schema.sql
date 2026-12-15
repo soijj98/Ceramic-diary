@@ -33,8 +33,8 @@ create table if not exists steps (
   piece_id uuid not null references pieces(id) on delete cascade,
   step_type text not null check (
     step_type in (
-      'muotoilu', 'kuivatus', 'raakapoltto',
-      'enkoopointi', 'lasitus', 'lasipoltto', 'muu'
+      'muotoilu', 'dreijaus', 'kuivatus', 'raakapoltto',
+      'enkoopointi', 'lasitus', 'lasipoltto', 'viimeistely', 'muu'
     )
   ),
   note text,

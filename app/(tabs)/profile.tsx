@@ -254,11 +254,7 @@ export default function ProfileScreen() {
 
           <Text style={styles.statLabel}>Keramiikkatyötä</Text>
 
-          <View style={styles.statDivider} />
 
-          <Text style={styles.statDescription}>
-            Jokainen työ on ainutlaatuinen.
-          </Text>
         </View>
 
         <View style={styles.galleryHeader}>
