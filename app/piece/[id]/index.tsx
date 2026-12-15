@@ -1,7 +1,5 @@
-
 import { useCallback, useState } from "react";
 import {
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -13,6 +11,10 @@ import {
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import {
   Piece,
   PieceStatus,
@@ -37,6 +39,7 @@ const STATUS_ORDER: PieceStatus[] = [
 export default function PieceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [piece, setPiece] = useState<Piece | null>(null);
   const [steps, setSteps] = useState<StepWithPhotos[]>([]);
@@ -100,117 +103,135 @@ export default function PieceDetailScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      {piece && (
-        <>
-          <View style={styles.headerRow}>
-            <Text style={styles.title}>{piece.title}</Text>
+    <SafeAreaView
+      style={styles.safeArea}
+      edges={["top", "left", "right"]}
+    >
+      <View style={styles.container}>
+        {piece && (
+          <>
+            <View style={styles.headerRow}>
+              <Text style={styles.title}>{piece.title}</Text>
 
-            <Pressable 
-              style={styles.editPieceButton}
-              onPress={() => router.push(`/piece/${piece.id}/edit`)}
-              >
-              <Text style={styles.editPieceText}>Muokkaa</Text>
-            </Pressable>
-
-            <Pressable
-              style={styles.statusPill}
-              onPress={cycleStatus}
-            >
-              <Text style={styles.statusPillText}>
-                {PIECE_STATUS_LABELS[piece.status]}
-              </Text>
-            </Pressable>
-          </View>
-
-          {piece.description ? (
-            <Text style={styles.description}>
-              {piece.description}
-            </Text>
-          ) : null}
-
-          <Text style={styles.subtitle}>
-            {piece.clay_type ?? "Savityyppi ei tiedossa"}
-            {piece.start_weight_g != null
-              ? ` · alku ${piece.start_weight_g} g`
-              : ""}
-          </Text>
-        </>
-      )}
-
-      {errorMsg && (
-        <Text style={styles.error}>{errorMsg}</Text>
-      )}
-
-      <FlatList
-        data={steps}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <StepCard
-            step={item}
-            onEdit={() =>
-              router.push(`/piece/${id}/edit-step/${item.id}`)
-            }
-            onDelete={() => setConfirmStepId(item.id)}
-          />
-        )}
-        ListEmptyComponent={
-          <Text style={styles.empty}>
-            Ei vielä vaiheita. Lisää ensimmäinen alta.
-          </Text>
-        }
-      />
-
-      <Pressable
-        style={styles.fab}
-        onPress={() => router.push(`/piece/${id}/add-step`)}
-      >
-        <Text style={styles.fabText}>+ Lisää vaihe</Text>
-      </Pressable>
-
-      {confirmStepId && (
-        <View style={styles.confirmOverlay}>
-          <View style={styles.confirmBox}>
-            <Text style={styles.confirmTitle}>
-              Poistetaanko vaihe?
-            </Text>
-
-            <Text style={styles.confirmText}>
-              Vaihe ja sen kuvat poistetaan pysyvästi.
-            </Text>
-
-            <View style={styles.confirmActions}>
               <Pressable
-                style={styles.cancelButton}
-                onPress={() => setConfirmStepId(null)}
+                style={styles.editPieceButton}
+                onPress={() =>
+                  router.push(`/piece/${piece.id}/edit`)
+                }
               >
-                <Text style={styles.cancelText}>Peruuta</Text>
+                <Text style={styles.editPieceText}>Muokkaa</Text>
               </Pressable>
 
               <Pressable
-                style={styles.deleteButton}
-                onPress={() =>
-                  handleDeleteStep(confirmStepId)
-                }
+                style={styles.statusPill}
+                onPress={cycleStatus}
               >
-                <Text style={styles.deleteButtonText}>
-                  Poista
+                <Text style={styles.statusPillText}>
+                  {PIECE_STATUS_LABELS[piece.status]}
                 </Text>
               </Pressable>
             </View>
+
+            {piece.description ? (
+              <Text style={styles.description}>
+                {piece.description}
+              </Text>
+            ) : null}
+
+            <Text style={styles.subtitle}>
+              {piece.clay_type ?? "Savityyppi ei tiedossa"}
+              {piece.start_weight_g != null
+                ? ` · alku ${piece.start_weight_g} g`
+                : ""}
+            </Text>
+          </>
+        )}
+
+        {errorMsg && (
+          <Text style={styles.error}>{errorMsg}</Text>
+        )}
+
+        <FlatList
+          data={steps}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: 104 + insets.bottom },
+          ]}
+          renderItem={({ item }) => (
+            <StepCard
+              step={item}
+              onEdit={() =>
+                router.push(`/piece/${id}/edit-step/${item.id}`)
+              }
+              onDelete={() => setConfirmStepId(item.id)}
+            />
+          )}
+          ListEmptyComponent={
+            <Text style={styles.empty}>
+              Ei vielä vaiheita. Lisää ensimmäinen alta.
+            </Text>
+          }
+        />
+
+        <Pressable
+          style={[
+            styles.fab,
+            { bottom: spacing.lg + insets.bottom },
+          ]}
+          onPress={() => router.push(`/piece/${id}/add-step`)}
+        >
+          <Text style={styles.fabText}>+ Lisää vaihe</Text>
+        </Pressable>
+
+        {confirmStepId && (
+          <View style={styles.confirmOverlay}>
+            <View style={styles.confirmBox}>
+              <Text style={styles.confirmTitle}>
+                Poistetaanko vaihe?
+              </Text>
+
+              <Text style={styles.confirmText}>
+                Vaihe ja sen kuvat poistetaan pysyvästi.
+              </Text>
+
+              <View style={styles.confirmActions}>
+                <Pressable
+                  style={styles.cancelButton}
+                  onPress={() => setConfirmStepId(null)}
+                >
+                  <Text style={styles.cancelText}>Peruuta</Text>
+                </Pressable>
+
+                <Pressable
+                  style={styles.deleteButton}
+                  onPress={() =>
+                    handleDeleteStep(confirmStepId)
+                  }
+                >
+                  <Text style={styles.deleteButtonText}>
+                    Poista
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
           </View>
-        </View>
-      )}
-    </View>
+        )}
+      </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
   },
   headerRow: {
     flexDirection: "row",
@@ -261,7 +282,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   list: {
-    paddingBottom: 96,
+    paddingBottom: 104,
   },
   empty: {
     marginTop: spacing.xl,

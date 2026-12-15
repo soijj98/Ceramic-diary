@@ -1,6 +1,6 @@
-
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   Modal,
   Pressable,
@@ -8,12 +8,20 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from "react-native";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
 import { StepWithPhotos } from "@/types";
 import { StepTypeBadge } from "@/components/StepTypeBadge";
 import { colors, radius, spacing } from "@/constants/theme";
 import { photoUrl } from "@/lib/supabase";
+
+const MAX_VISIBLE_PHOTOS = 6;
+const THUMB_WIDTH = 148;
+const THUMB_HEIGHT = 168;
 
 type Props = {
   step: StepWithPhotos;
@@ -21,26 +29,40 @@ type Props = {
   onDelete: () => void;
 };
 
+type PhotoEntry = StepWithPhotos["photos"][number];
+
 function StepPhotoImage({
   storagePath,
   width,
   height,
+  cachedUrl,
+  onResolvedUrl,
   onPress,
 }: {
   storagePath: string;
   width: number;
   height: number;
+  cachedUrl?: string;
+  onResolvedUrl: (storagePath: string, url: string) => void;
   onPress: () => void;
 }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(cachedUrl ?? null);
 
   useEffect(() => {
+    if (cachedUrl) {
+      setUrl(cachedUrl);
+      return;
+    }
+
     let active = true;
 
     async function loadPhoto() {
       try {
         const signedUrl = await photoUrl(storagePath);
-        if (active) setUrl(signedUrl);
+        if (active && signedUrl) {
+          setUrl(signedUrl);
+          onResolvedUrl(storagePath, signedUrl);
+        }
       } catch (error) {
         console.error("Kuvan lataus epäonnistui:", error);
       }
@@ -51,7 +73,7 @@ function StepPhotoImage({
     return () => {
       active = false;
     };
-  }, [storagePath]);
+  }, [storagePath, cachedUrl, onResolvedUrl]);
 
   if (!url) {
     return (
@@ -65,34 +87,163 @@ function StepPhotoImage({
   }
 
   return (
-    <Pressable onPress={onPress}>
+    <Pressable onPress={onPress} style={styles.photoButton}>
       <Image
         source={{ uri: url }}
         style={[styles.photo, { width, height }]}
-        resizeMode="cover"
+        resizeMode="contain"
       />
     </Pressable>
   );
 }
 
 export function StepCard({ step, onEdit, onDelete }: Props) {
-  const { width: screenWidth } = useWindowDimensions();
-
   const [expanded, setExpanded] = useState(false);
+  const [showAllPhotos, setShowAllPhotos] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activePhoto, setActivePhoto] = useState(0);
-  const [fullscreenPhoto, setFullscreenPhoto] = useState<
-    string | null
-  >(null);
 
-  const [fullscreenUrl, setFullscreenUrl] = useState<string | null>(
-    null
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
+  const [fullImageUrl, setFullImageUrl] = useState<string | null>(null);
+  const [fullImageLoading, setFullImageLoading] = useState(false);
+  const [urlSnapshot, setUrlSnapshot] = useState<Record<string, string>>({});
+
+  const selectedIndexRef = useRef<number | null>(null);
+  const photosRef = useRef<PhotoEntry[]>([]);
+  const urlCacheRef = useRef<Record<string, string>>({});
+  const requestIdRef = useRef(0);
+
+  const visiblePhotos = useMemo(() => {
+    if (showAllPhotos || step.photos.length <= MAX_VISIBLE_PHOTOS) {
+      return step.photos;
+    }
+    return step.photos.slice(0, MAX_VISIBLE_PHOTOS);
+  }, [step.photos, showAllPhotos]);
+
+  useEffect(() => {
+    photosRef.current = step.photos;
+  }, [step.photos]);
+
+  const registerResolvedUrl = useCallback((storagePath: string, url: string) => {
+    if (!url) return;
+    urlCacheRef.current[storagePath] = url;
+    setUrlSnapshot((prev) =>
+      prev[storagePath] === url ? prev : { ...prev, [storagePath]: url }
+    );
+  }, []);
+
+  const resolveFullUrl = useCallback(
+    async (storagePath: string) => {
+      const cached = urlCacheRef.current[storagePath];
+      if (cached) {
+        Image.prefetch(cached);
+        return cached;
+      }
+
+      const url = await photoUrl(storagePath);
+      if (url) {
+        registerResolvedUrl(storagePath, url);
+        Image.prefetch(url);
+      }
+      return url;
+    },
+    [registerResolvedUrl]
   );
 
-  const date = new Date(step.created_at).toLocaleDateString("fi-FI");
+  const prefetchNeighbors = useCallback(
+    (index: number) => {
+      const list = photosRef.current;
+      [index - 1, index + 1].forEach((neighborIdx) => {
+        const neighbor = list[neighborIdx];
+        if (neighbor) {
+          resolveFullUrl(neighbor.storage_path).catch(() => {});
+        }
+      });
+    },
+    [resolveFullUrl]
+  );
 
-  const photoWidth = Math.max(180, screenWidth - spacing.md * 4);
-  const photoHeight = 210;
+  const openPhotoAtIndex = useCallback(
+    async (index: number) => {
+      const photo = photosRef.current[index];
+      if (!photo) return;
+
+      selectedIndexRef.current = index;
+      setSelectedPhotoIndex(index);
+
+      const cached = urlCacheRef.current[photo.storage_path];
+      if (cached) {
+        setFullImageUrl(cached);
+        setFullImageLoading(false);
+        Image.prefetch(cached);
+        prefetchNeighbors(index);
+        return;
+      }
+
+      setFullImageUrl(null);
+      setFullImageLoading(true);
+      const requestId = ++requestIdRef.current;
+
+      try {
+        const url = await resolveFullUrl(photo.storage_path);
+        if (requestId === requestIdRef.current) {
+          setFullImageUrl(url);
+        }
+      } catch (error) {
+        console.error("Ison kuvan lataus epäonnistui:", error);
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setFullImageLoading(false);
+        }
+      }
+
+      prefetchNeighbors(index);
+    },
+    [prefetchNeighbors, resolveFullUrl]
+  );
+
+  const changePhoto = useCallback(
+    (direction: number) => {
+      const currentIndex = selectedIndexRef.current;
+      if (currentIndex === null) return;
+
+      const nextIndex = currentIndex + direction;
+      if (nextIndex >= 0 && nextIndex < photosRef.current.length) {
+        openPhotoAtIndex(nextIndex);
+      }
+    },
+    [openPhotoAtIndex]
+  );
+
+  const changePhotoRef = useRef(changePhoto);
+  useEffect(() => {
+    changePhotoRef.current = changePhoto;
+  }, [changePhoto]);
+
+  const swipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-15, 15])
+        .failOffsetY([-15, 15])
+        .onEnd((event) => {
+          if (event.translationX < -50 || event.velocityX < -500) {
+            changePhotoRef.current(1);
+          } else if (event.translationX > 50 || event.velocityX > 500) {
+            changePhotoRef.current(-1);
+          }
+        })
+        .runOnJS(true),
+    []
+  );
+
+  const closePhoto = () => {
+    requestIdRef.current++;
+    selectedIndexRef.current = null;
+    setSelectedPhotoIndex(null);
+    setFullImageUrl(null);
+    setFullImageLoading(false);
+  };
+
+  const date = new Date(step.created_at).toLocaleDateString("fi-FI");
 
   const details = [
     step.weight_g != null ? `Paino: ${step.weight_g} g` : null,
@@ -110,32 +261,12 @@ export function StepCard({ step, onEdit, onDelete }: Props) {
       : null,
   ].filter((value): value is string => value !== null);
 
+  //const lineCount = (step.note?.match(/\n/g)?.length ?? 0) + 1;
   const hasMore =
     (step.note?.length ?? 0) > 110 || details.length > 0;
 
-  useEffect(() => {
-    let active = true;
-
-    if (!fullscreenPhoto) {
-      setFullscreenUrl(null);
-      return;
-    }
-
-    async function loadFullscreen() {
-      try {
-        const url = await photoUrl(fullscreenPhoto!);
-        if (active) setFullscreenUrl(url);
-      } catch (error) {
-        console.error(error);
-      }
-    }
-
-    loadFullscreen();
-
-    return () => {
-      active = false;
-    };
-  }, [fullscreenPhoto]);
+  const selectedPhoto =
+    selectedPhotoIndex !== null ? step.photos[selectedPhotoIndex] : undefined;
 
   return (
     <View style={styles.card}>
@@ -179,45 +310,38 @@ export function StepCard({ step, onEdit, onDelete }: Props) {
         </View>
       )}
 
-      {step.photos.length > 0 && (
+      {visiblePhotos.length > 0 && (
         <View style={styles.gallerySection}>
           <ScrollView
             horizontal
-            pagingEnabled
             nestedScrollEnabled
             showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={(event) => {
-              const index = Math.round(
-                event.nativeEvent.contentOffset.x / photoWidth
-              );
-              setActivePhoto(index);
-            }}
+            contentContainerStyle={styles.carouselContent}
           >
-            {step.photos.map((photo) => (
+            {visiblePhotos.map((photo, index) => (
               <StepPhotoImage
                 key={photo.id}
                 storagePath={photo.storage_path}
-                width={photoWidth}
-                height={photoHeight}
-                onPress={() =>
-                  setFullscreenPhoto(photo.storage_path)
-                }
+                width={THUMB_WIDTH}
+                height={THUMB_HEIGHT}
+                cachedUrl={urlSnapshot[photo.storage_path]}
+                onResolvedUrl={registerResolvedUrl}
+                onPress={() => openPhotoAtIndex(index)}
               />
             ))}
           </ScrollView>
 
-          {step.photos.length > 1 && (
-            <View style={styles.pagination}>
-              {step.photos.map((photo, index) => (
-                <View
-                  key={photo.id}
-                  style={[
-                    styles.dot,
-                    activePhoto === index && styles.activeDot,
-                  ]}
-                />
-              ))}
-            </View>
+          {step.photos.length > MAX_VISIBLE_PHOTOS && (
+            <Pressable
+              style={styles.photoToggleButton}
+              onPress={() => setShowAllPhotos((prev) => !prev)}
+            >
+              <Text style={styles.photoToggleText}>
+                {showAllPhotos
+                  ? "Näytä vähemmän kuvia ▲"
+                  : `Näytä kaikki kuvat (${step.photos.length}) ▼`}
+              </Text>
+            </Pressable>
           )}
         </View>
       )}
@@ -225,7 +349,7 @@ export function StepCard({ step, onEdit, onDelete }: Props) {
       {!!step.note && (
         <Text
           style={styles.note}
-          numberOfLines={expanded ? undefined : 3}
+          
         >
           {step.note}
         </Text>
@@ -253,27 +377,64 @@ export function StepCard({ step, onEdit, onDelete }: Props) {
       )}
 
       <Modal
-        visible={!!fullscreenPhoto}
+        visible={selectedPhotoIndex !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => setFullscreenPhoto(null)}
+        onRequestClose={closePhoto}
+        statusBarTranslucent
       >
-        <View style={styles.fullscreen}>
-          <Pressable
-            style={styles.closeButton}
-            onPress={() => setFullscreenPhoto(null)}
-          >
+        <GestureHandlerRootView style={styles.fullscreen}>
+          <Pressable style={styles.closeButton} onPress={closePhoto}>
             <Text style={styles.closeText}>✕ Sulje</Text>
           </Pressable>
 
-          {fullscreenUrl && (
-            <Image
-              source={{ uri: fullscreenUrl }}
-              style={styles.fullscreenImage}
-              resizeMode="contain"
-            />
+          {selectedPhotoIndex !== null && selectedPhoto && (
+            <GestureDetector gesture={swipeGesture}>
+              <View style={styles.modalBody}>
+                <View style={styles.modalImageArea}>
+                  <Image
+                    source={{
+                      uri:
+                        fullImageUrl ??
+                        urlSnapshot[selectedPhoto.storage_path],
+                    }}
+                    style={styles.fullscreenImage}
+                    resizeMode="contain"
+                  />
+                  {fullImageLoading && !fullImageUrl && (
+                    <ActivityIndicator
+                      size="large"
+                      color="#FFFFFF"
+                      style={styles.modalLoaderOverlay}
+                    />
+                  )}
+                </View>
+
+                <View style={styles.modalNavigation}>
+                  <Pressable
+                    onPress={() => changePhoto(-1)}
+                    disabled={selectedPhotoIndex === 0}
+                    style={styles.modalArrow}
+                  >
+                    <Text style={styles.modalArrowText}>‹</Text>
+                  </Pressable>
+
+                  <Text style={styles.modalCounter}>
+                    {selectedPhotoIndex + 1} / {step.photos.length}
+                  </Text>
+
+                  <Pressable
+                    onPress={() => changePhoto(1)}
+                    disabled={selectedPhotoIndex === step.photos.length - 1}
+                    style={styles.modalArrow}
+                  >
+                    <Text style={styles.modalArrowText}>›</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </GestureDetector>
           )}
-        </View>
+        </GestureHandlerRootView>
       </Modal>
     </View>
   );
@@ -332,34 +493,33 @@ const styles = StyleSheet.create({
   },
   gallerySection: {
     marginTop: spacing.md,
-    overflow: "hidden",
-    borderRadius: radius.sm,
   },
-  photo: {
+  carouselContent: {
+    gap: spacing.sm,
+  },
+  photoButton: {
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 4,
+    overflow: "hidden",
+  },
+  photo: {
+    borderRadius: radius.sm - 2,
   },
   photoPlaceholder: {
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceMuted,
   },
-  pagination: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: spacing.sm,
+  photoToggleButton: {
+    alignItems: "center",
+    paddingTop: spacing.sm,
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.border,
-  },
-  activeDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.accent,
+  photoToggleText: {
+    color: colors.accent,
+    fontSize: 12,
+    fontWeight: "600",
   },
   note: {
     fontSize: 15,
@@ -394,6 +554,24 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.95)",
     justifyContent: "center",
     alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 45,
+    paddingBottom: 30,
+  },
+  modalBody: {
+    flex: 1,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalImageArea: {
+    flex: 1,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalLoaderOverlay: {
+    position: "absolute",
   },
   fullscreenImage: {
     width: "100%",
@@ -410,5 +588,28 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 16,
     fontWeight: "700",
+  },
+  modalNavigation: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 32,
+    marginTop: 12,
+  },
+  modalArrow: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalArrowText: {
+    color: "#FFFFFF",
+    fontSize: 28,
+  },
+  modalCounter: {
+    color: "#FFFFFF",
+    fontSize: 13,
   },
 });

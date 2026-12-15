@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -9,20 +9,21 @@ import {
   Text,
   View,
 } from "react-native";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-
 import { useAuth } from "@/context/AuthContext";
 import {
-  listPieces,
   getPieceCount,
   getProfileGalleryPhotos,
   getProfilePhotoFullUrl,
   ProfileGalleryPhoto,
 } from "@/lib/data";
-
 import { colors, radius, spacing } from "@/constants/theme";
-
 import {
   ALL_STEP_TYPES,
   STEP_TYPE_LABELS,
@@ -31,128 +32,192 @@ import {
 
 type GalleryFilter = StepType | "kaikki";
 
+const PAGE_SIZE = 12;
+
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();
-
-  const [pieceCount, setPieceCount] = useState<number | null>(null);
-  const [allPhotos, setAllPhotos] = useState<ProfileGalleryPhoto[]>([]);
-  const [filter, setFilter] = useState<GalleryFilter>("kaikki");
-  const [loading, setLoading] = useState(true);
-  
   const router = useRouter();
 
-  const PAGE_SIZE = 12;
-
+  const [pieceCount, setPieceCount] = useState<number | null>(null);
+  const [photos, setPhotos] = useState<ProfileGalleryPhoto[]>([]);
+  const [filter, setFilter] = useState<GalleryFilter>("kaikki");
+  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [totalPhotos, setTotalPhotos] = useState(0);
+
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
   const [fullImageUrl, setFullImageUrl] = useState<string | null>(null);
   const [fullImageLoading, setFullImageLoading] = useState(false);
 
-  const visiblePhotos = allPhotos.slice(
-    page * PAGE_SIZE,
-    (page + 1) * PAGE_SIZE
-  );
+  const selectedIndexRef = useRef<number | null>(null);
+  const photosRef = useRef<ProfileGalleryPhoto[]>([]);
+  const urlCacheRef = useRef<Record<string, string>>({});
+  const requestIdRef = useRef(0);
 
- useFocusEffect(
-  useCallback(() => {
-    let active = true;
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
 
-    async function loadProfile() {
-      setLoading(true);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
 
-      try {
-        const [count, firstGallery] = await Promise.all([
-          getPieceCount(),
-          getProfileGalleryPhotos(
-            0,
-            PAGE_SIZE,
-            filter === "kaikki" ? undefined : filter
-          ),
-        ]);
+      async function loadProfile() {
+        setLoading(true);
 
-        // Haetaan myös kaikki seuraavat kuvien sivut.
-        const pageCount = Math.ceil(firstGallery.total / PAGE_SIZE);
-
-        const remainingPages = await Promise.all(
-          Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+        try {
+          const [count, gallery] = await Promise.all([
+            getPieceCount(),
             getProfileGalleryPhotos(
-              index + 1,
+              page,
               PAGE_SIZE,
               filter === "kaikki" ? undefined : filter
-            )
-          )
-        );
+            ),
+          ]);
 
-        const loadedPhotos = [
-          ...firstGallery.photos,
-          ...remainingPages.flatMap((gallery) => gallery.photos),
-        ];
+          if (!active) return;
 
-        if (!active) return;
+          setPieceCount(count);
+          setPhotos(gallery.photos);
+          setTotalPhotos(gallery.total);
+        } catch (error) {
+          console.error("Profiilin lataaminen epäonnistui:", error);
 
-        setPieceCount(count);
-        setAllPhotos(loadedPhotos);
-        setTotalPhotos(firstGallery.total);
-      } catch (error) {
-        console.error("Profiilin lataaminen epäonnistui:", error);
-
-        if (active) {
-          setAllPhotos([]);
-          setTotalPhotos(0);
+          if (active) {
+            setPhotos([]);
+            setTotalPhotos(0);
+          }
+        } finally {
+          if (active) setLoading(false);
         }
-      } finally {
-        if (active) setLoading(false);
       }
-    }
 
-    loadProfile();
+      loadProfile();
 
-    return () => {
-      active = false;
-    };
-  }, [filter])
-);
-
-
+      return () => {
+        active = false;
+      };
+    }, [filter, page])
+  );
 
   const email = user?.email ?? "Käyttäjä";
 
-  const openPhoto = async (index: number) => {
-  const photo = allPhotos[index];
-  if (!photo) return;
+  const resolveFullUrl = useCallback(async (photo: ProfileGalleryPhoto) => {
+    const cached = urlCacheRef.current[photo.storage_path];
+    if (cached) {
+      Image.prefetch(cached);
+      return cached;
+    }
 
-  setSelectedPhotoIndex(index);
-  setFullImageUrl(null);
-  setFullImageLoading(true);
-
-  try {
     const url = await getProfilePhotoFullUrl(photo.storage_path);
-    setFullImageUrl(url);
-  } catch (error) {
-    console.error("Suuren kuvan lataus epäonnistui:", error);
-  } finally {
-    setFullImageLoading(false);
-  }
-};
+    if (url) {
+      urlCacheRef.current[photo.storage_path] = url;
+      Image.prefetch(url);
+    }
+    return url;
+  }, []);
 
-const changePhoto = (direction: number) => {
-  if (selectedPhotoIndex === null) return;
+  const prefetchNeighbors = useCallback(
+    (index: number) => {
+      const list = photosRef.current;
+      [index - 1, index + 1].forEach((neighborIdx) => {
+        const neighbor = list[neighborIdx];
+        if (neighbor) {
+          resolveFullUrl(neighbor).catch(() => {});
+        }
+      });
+    },
+    [resolveFullUrl]
+  );
 
-  const nextIndex = selectedPhotoIndex + direction;
+  const openPhoto = useCallback(
+    async (index: number) => {
+      const photo = photosRef.current[index];
+      if (!photo) return;
 
-  if (nextIndex >= 0 && nextIndex < allPhotos.length) {
-    openPhoto(nextIndex);
-  }
-};
+      selectedIndexRef.current = index;
+      setSelectedPhotoIndex(index);
+
+      const cached = urlCacheRef.current[photo.storage_path];
+      if (cached) {
+        setFullImageUrl(cached);
+        setFullImageLoading(false);
+        Image.prefetch(cached);
+        prefetchNeighbors(index);
+        return;
+      }
+
+      setFullImageUrl(null);
+      setFullImageLoading(true);
+
+      const requestId = ++requestIdRef.current;
+
+      try {
+        const url = await resolveFullUrl(photo);
+
+        if (requestId === requestIdRef.current) {
+          setFullImageUrl(url);
+        }
+      } catch (error) {
+        console.error("Suuren kuvan lataus epäonnistui:", error);
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setFullImageLoading(false);
+        }
+      }
+
+      prefetchNeighbors(index);
+    },
+    [prefetchNeighbors, resolveFullUrl]
+  );
+
+  const changePhoto = useCallback(
+    (direction: number) => {
+      const currentIndex = selectedIndexRef.current;
+      if (currentIndex === null) return;
+
+      const nextIndex = currentIndex + direction;
+
+      if (nextIndex >= 0 && nextIndex < photosRef.current.length) {
+        openPhoto(nextIndex);
+      }
+    },
+    [openPhoto]
+  );
+
+  const changePhotoRef = useRef(changePhoto);
+
+  useEffect(() => {
+    changePhotoRef.current = changePhoto;
+  }, [changePhoto]);
+
+  const swipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-15, 15])
+        .failOffsetY([-15, 15])
+        .onEnd((event) => {
+          if (event.translationX < -50 || event.velocityX < -500) {
+            changePhotoRef.current(1);
+          } else if (event.translationX > 50 || event.velocityX > 500) {
+            changePhotoRef.current(-1);
+          }
+        })
+        .runOnJS(true),
+    []
+  );
 
   const closePhoto = () => {
+    requestIdRef.current++;
+    selectedIndexRef.current = null;
     setSelectedPhotoIndex(null);
     setFullImageUrl(null);
+    setFullImageLoading(false);
   };
 
-  
-  
+  const selectedPhoto =
+    selectedPhotoIndex !== null ? photos[selectedPhotoIndex] : undefined;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScrollView
@@ -160,13 +225,11 @@ const changePhoto = (direction: number) => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.logo}>KLAYRIA</Text>
           <Text style={styles.headerLabel}>PROFIILI</Text>
         </View>
 
-        {/* Profile picture */}
         <View style={styles.profileSection}>
           <View style={styles.avatarOuter}>
             <View style={styles.avatar}>
@@ -180,7 +243,6 @@ const changePhoto = (direction: number) => {
           </Text>
         </View>
 
-        {/* Statistics */}
         <View style={styles.statsCard}>
           <View style={styles.statIconCircle}>
             <Text style={styles.statIcon}>✳</Text>
@@ -190,9 +252,7 @@ const changePhoto = (direction: number) => {
             {pieceCount !== null ? pieceCount : "–"}
           </Text>
 
-          <Text style={styles.statLabel}>
-            Keramiikkatyötä
-          </Text>
+          <Text style={styles.statLabel}>Keramiikkatyötä</Text>
 
           <View style={styles.statDivider} />
 
@@ -201,19 +261,15 @@ const changePhoto = (direction: number) => {
           </Text>
         </View>
 
-        {/* Gallery header */}
         <View style={styles.galleryHeader}>
           <View>
             <Text style={styles.eyebrow}>OMA KOKOELMA</Text>
             <Text style={styles.galleryTitle}>Omat työt</Text>
           </View>
 
-          <Text style={styles.photoCount}>
-            {totalPhotos} kuvaa
-          </Text>
+          <Text style={styles.photoCount}>{totalPhotos} kuvaa</Text>
         </View>
 
-        {/* Filters */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -241,46 +297,36 @@ const changePhoto = (direction: number) => {
           ))}
         </ScrollView>
 
-        {/* Gallery */}
         {loading ? (
           <View style={styles.emptyState}>
             <ActivityIndicator color={colors.accent} size="large" />
-            <Text style={styles.emptyText}>
-              Ladataan kuviasi...
-            </Text>
+            <Text style={styles.emptyText}>Ladataan kuviasi...</Text>
           </View>
-        ) : allPhotos.length === 0 ? (
+        ) : photos.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>🏺</Text>
-            <Text style={styles.emptyTitle}>
-              {allPhotos.length === 0
-                ? "Galleriasi odottaa"
-                : "Ei kuvia tässä vaiheessa"}
-            </Text>
+            <Text style={styles.emptyTitle}>Galleriasi odottaa</Text>
             <Text style={styles.emptyText}>
-              {allPhotos.length === 0
-                ? "Lisää kuvia keramiikkatöidesi työvaiheisiin, niin ne ilmestyvät tänne."
-                : "Valitse toinen työvaihe nähdäksesi lisää kuvia."}
+              Lisää kuvia keramiikkatöidesi työvaiheisiin,
+              niin ne ilmestyvät tänne.
             </Text>
           </View>
         ) : (
           <View style={styles.gallery}>
-            {visiblePhotos.map((photo, index) => (
+            {photos.map((photo, index) => (
               <Pressable
                 key={photo.id}
                 style={styles.photoWrapper}
-                onPress={() => openPhoto(page * PAGE_SIZE + index)}
+                onPress={() => openPhoto(index)}
               >
                 <Image
                   source={{ uri: photo.image_url }}
                   style={styles.photo}
                   resizeMode="cover"
                 />
+
                 <View style={styles.photoCaption}>
-                  <Text
-                    style={styles.photoTitle}
-                    numberOfLines={1}
-                  >
+                  <Text style={styles.photoTitle} numberOfLines={1}>
                     {photo.piece_title}
                   </Text>
                   <Text style={styles.photoStep}>
@@ -307,7 +353,9 @@ const changePhoto = (direction: number) => {
             </Text>
 
             <Pressable
-              disabled={page + 1 >= Math.ceil(totalPhotos / PAGE_SIZE) || loading}
+              disabled={
+                page + 1 >= Math.ceil(totalPhotos / PAGE_SIZE) || loading
+              }
               onPress={() => setPage((p) => p + 1)}
               style={styles.pageButton}
             >
@@ -328,7 +376,6 @@ const changePhoto = (direction: number) => {
           <Text style={styles.settingsArrow}>›</Text>
         </Pressable>
 
-        {/* Logout */}
         <Pressable
           style={({ pressed }) => [
             styles.logoutButton,
@@ -336,15 +383,14 @@ const changePhoto = (direction: number) => {
           ]}
           onPress={signOut}
         >
-          <Text style={styles.logoutText}>
-            ↗  Kirjaudu ulos
-          </Text>
+          <Text style={styles.logoutText}>↗  Kirjaudu ulos</Text>
         </Pressable>
 
         <Text style={styles.footer}>
           KLAYRIA · LUO OMAAN TAHTIISI
         </Text>
       </ScrollView>
+
       <Modal
         visible={selectedPhotoIndex !== null}
         transparent
@@ -352,68 +398,73 @@ const changePhoto = (direction: number) => {
         onRequestClose={closePhoto}
         statusBarTranslucent
       >
-        <View style={styles.imageModal}>
-          <Pressable
-            style={styles.modalClose}
-            onPress={closePhoto}
-          >
+        <GestureHandlerRootView style={styles.imageModal}>
+          <Pressable style={styles.modalClose} onPress={closePhoto}>
             <Text style={styles.modalCloseText}>✕</Text>
           </Pressable>
 
-          {selectedPhotoIndex !== null && (
-            <>
-              <View style={styles.modalImageArea}>
-                {fullImageLoading ? (
-                  <ActivityIndicator size="large" color="#FFFFFF" />
-                ) : (
+          {selectedPhotoIndex !== null && selectedPhoto && (
+            <GestureDetector gesture={swipeGesture}>
+              <View
+                style={{
+                  flex: 1,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <View style={styles.modalImageArea}>
                   <Image
                     source={{
-                      uri:
-                        fullImageUrl ??
-                        allPhotos[selectedPhotoIndex]?.image_url,
+                      uri: fullImageUrl ?? selectedPhoto.image_url,
                     }}
                     style={styles.fullImage}
                     resizeMode="contain"
                   />
-                )}
+                  {fullImageLoading && !fullImageUrl && (
+                    <ActivityIndicator
+                      size="large"
+                      color="#FFFFFF"
+                      style={styles.modalLoaderOverlay}
+                    />
+                  )}
+                </View>
+
+                <View style={styles.modalCaption}>
+                  <Text style={styles.modalTitle}>
+                    {selectedPhoto.piece_title}
+                  </Text>
+
+                  <Text style={styles.modalStep}>
+                    {STEP_TYPE_LABELS[selectedPhoto.step_type]}
+                  </Text>
+                </View>
+
+                <View style={styles.modalNavigation}>
+                  <Pressable
+                    onPress={() => changePhoto(-1)}
+                    disabled={selectedPhotoIndex === 0}
+                    style={styles.modalArrow}
+                  >
+                    <Text style={styles.modalArrowText}>‹</Text>
+                  </Pressable>
+
+                  <Text style={styles.modalCounter}>
+                    {selectedPhotoIndex + 1} / {photos.length}
+                  </Text>
+
+                  <Pressable
+                    onPress={() => changePhoto(1)}
+                    disabled={selectedPhotoIndex === photos.length - 1}
+                    style={styles.modalArrow}
+                  >
+                    <Text style={styles.modalArrowText}>›</Text>
+                  </Pressable>
+                </View>
               </View>
-
-              <View style={styles.modalCaption}>
-                <Text style={styles.modalTitle}>
-                  {allPhotos[selectedPhotoIndex]?.piece_title}
-                </Text>
-
-                <Text style={styles.modalStep}>
-                  {STEP_TYPE_LABELS[
-                    allPhotos[selectedPhotoIndex]?.step_type
-                  ]}
-                </Text>
-              </View>
-
-              <View style={styles.modalNavigation}>
-                <Pressable
-                  onPress={() => changePhoto(-1)}
-                  disabled={selectedPhotoIndex === 0}
-                  style={styles.modalArrow}
-                >
-                  <Text style={styles.modalArrowText}>‹</Text>
-                </Pressable>
-
-                <Text style={styles.modalCounter}>
-                  {selectedPhotoIndex + 1} / {allPhotos.length}
-                </Text>
-
-                <Pressable
-                  onPress={() => changePhoto(1)}
-                  disabled={selectedPhotoIndex === allPhotos.length - 1}
-                  style={styles.modalArrow}
-                >
-                  <Text style={styles.modalArrowText}>›</Text>
-                </Pressable>
-              </View>
-            </>
+            </GestureDetector>
           )}
-        </View>
+        </GestureHandlerRootView>
       </Modal>
     </SafeAreaView>
   );
@@ -462,7 +513,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: 35,
   },
-
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -480,7 +530,6 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     color: colors.textMuted,
   },
-
   profileSection: {
     alignItems: "center",
     paddingTop: 22,
@@ -517,7 +566,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginTop: 8,
   },
-
   statsCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -559,7 +607,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textMuted,
   },
-
   galleryHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -583,7 +630,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginBottom: 5,
   },
-
   filters: {
     gap: 8,
     paddingBottom: 17,
@@ -608,7 +654,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontWeight: "600",
   },
-
   gallery: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -639,7 +684,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginTop: 2,
   },
-
   emptyState: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -666,7 +710,6 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     marginTop: 8,
   },
-
   logoutButton: {
     marginTop: 25,
     borderWidth: 1,
@@ -691,126 +734,129 @@ const styles = StyleSheet.create({
     marginTop: 23,
   },
   settingsButton: {
-  flexDirection: "row",
-  alignItems: "center",
-  padding: 16,
-  backgroundColor: colors.surface,
-  borderRadius: radius.md,
-  borderWidth: 1,
-  borderColor: colors.border,
-  marginTop: 25,
-  marginBottom: 10,
-},
-settingsIcon: {
-  fontSize: 20,
-  color: colors.accent,
-  marginRight: 13,
-},
-settingsText: {
-  flex: 1,
-  fontSize: 14,
-  fontWeight: "600",
-  color: colors.text,
-},
-settingsArrow: {
-  fontSize: 24,
-  color: colors.textMuted,
-},
-pagination: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 25,
-  paddingVertical: 20,
-},
-pageButton: {
-  width: 38,
-  height: 38,
-  borderRadius: 19,
-  backgroundColor: colors.surface,
-  borderWidth: 1,
-  borderColor: colors.border,
-  alignItems: "center",
-  justifyContent: "center",
-},
-pageButtonText: {
-  fontSize: 25,
-  color: colors.accent,
-},
-pageLabel: {
-  fontSize: 13,
-  color: colors.text,
-  fontWeight: "600",
-},
-imageModal: {
-  flex: 1,
-  backgroundColor: "rgba(25, 18, 13, 0.97)",
-  justifyContent: "center",
-  alignItems: "center",
-  paddingHorizontal: 20,
-  paddingTop: 45,
-  paddingBottom: 30,
-},
-modalClose: {
-  position: "absolute",
-  top: 55,
-  right: 22,
-  zIndex: 2,
-  width: 42,
-  height: 42,
-  borderRadius: 21,
-  backgroundColor: "rgba(255,255,255,0.15)",
-  alignItems: "center",
-  justifyContent: "center",
-},
-modalCloseText: {
-  color: "#FFFFFF",
-  fontSize: 21,
-},
-modalImageArea: {
-  flex: 1,
-  width: "100%",
-  justifyContent: "center",
-  alignItems: "center",
-},
-fullImage: {
-  width: "100%",
-  height: "100%",
-},
-modalCaption: {
-  alignItems: "center",
-  paddingVertical: 15,
-},
-modalTitle: {
-  color: "#FFFFFF",
-  fontSize: 18,
-  fontWeight: "600",
-},
-modalStep: {
-  color: "#D8C6B3",
-  fontSize: 13,
-  marginTop: 5,
-},
-modalNavigation: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 35,
-},
-modalArrow: {
-  width: 42,
-  height: 42,
-  borderRadius: 21,
-  backgroundColor: "rgba(255,255,255,0.15)",
-  alignItems: "center",
-  justifyContent: "center",
-},
-modalArrowText: {
-  color: "#FFFFFF",
-  fontSize: 30,
-},
-modalCounter: {
-  color: "#FFFFFF",
-  fontSize: 13,
-},
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginTop: 25,
+    marginBottom: 10,
+  },
+  settingsIcon: {
+    fontSize: 20,
+    color: colors.accent,
+    marginRight: 13,
+  },
+  settingsText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.text,
+  },
+  settingsArrow: {
+    fontSize: 24,
+    color: colors.textMuted,
+  },
+  pagination: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 25,
+    paddingVertical: 20,
+  },
+  pageButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pageButtonText: {
+    fontSize: 25,
+    color: colors.accent,
+  },
+  pageLabel: {
+    fontSize: 13,
+    color: colors.text,
+    fontWeight: "600",
+  },
+  imageModal: {
+    flex: 1,
+    backgroundColor: "rgba(25, 18, 13, 0.97)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 45,
+    paddingBottom: 30,
+  },
+  modalClose: {
+    position: "absolute",
+    top: 55,
+    right: 22,
+    zIndex: 2,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalCloseText: {
+    color: "#FFFFFF",
+    fontSize: 21,
+  },
+  modalImageArea: {
+    flex: 1,
+    width: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  modalLoaderOverlay: {
+    position: "absolute",
+  },
+  fullImage: {
+    width: "100%",
+    height: "100%",
+  },
+  modalCaption: {
+    alignItems: "center",
+    paddingVertical: 15,
+  },
+  modalTitle: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  modalStep: {
+    color: "#D8C6B3",
+    fontSize: 13,
+    marginTop: 5,
+  },
+  modalNavigation: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 35,
+  },
+  modalArrow: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalArrowText: {
+    color: "#FFFFFF",
+    fontSize: 30,
+  },
+  modalCounter: {
+    color: "#FFFFFF",
+    fontSize: 13,
+  },
 });
