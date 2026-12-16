@@ -15,7 +15,7 @@ import {
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
 import { useFocusEffect, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import {
   getPieceCount,
@@ -37,6 +37,7 @@ const PAGE_SIZE = 12;
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [pieceCount, setPieceCount] = useState<number | null>(null);
   const [photos, setPhotos] = useState<ProfileGalleryPhoto[]>([]);
@@ -219,10 +220,13 @@ export default function ProfileScreen() {
     selectedPhotoIndex !== null ? photos[selectedPhotoIndex] : undefined;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 35 + insets.bottom },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
@@ -253,8 +257,6 @@ export default function ProfileScreen() {
           </Text>
 
           <Text style={styles.statLabel}>Keramiikkatyötä</Text>
-
-
         </View>
 
         <View style={styles.galleryHeader}>
@@ -394,8 +396,22 @@ export default function ProfileScreen() {
         onRequestClose={closePhoto}
         statusBarTranslucent
       >
-        <GestureHandlerRootView style={styles.imageModal}>
-          <Pressable style={styles.modalClose} onPress={closePhoto}>
+        <GestureHandlerRootView
+          style={[
+            styles.imageModal,
+            {
+              paddingTop: Math.max(45, insets.top + 12),
+              paddingBottom: Math.max(30, insets.bottom + 12),
+            },
+          ]}
+        >
+          <Pressable
+            style={[
+              styles.modalClose,
+              { top: Math.max(55, insets.top + 16) },
+            ]}
+            onPress={closePhoto}
+          >
             <Text style={styles.modalCloseText}>✕</Text>
           </Pressable>
 
@@ -591,16 +607,6 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 13,
-    color: colors.textMuted,
-  },
-  statDivider: {
-    width: "75%",
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: 15,
-  },
-  statDescription: {
-    fontSize: 11,
     color: colors.textMuted,
   },
   galleryHeader: {

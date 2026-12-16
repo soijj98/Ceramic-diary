@@ -105,7 +105,7 @@ export default function PieceDetailScreen() {
   return (
     <SafeAreaView
       style={styles.safeArea}
-      edges={["top", "left", "right"]}
+      edges={["left", "right"]}
     >
       <View style={styles.container}>
         {piece && (

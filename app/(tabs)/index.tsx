@@ -2,16 +2,17 @@ import { useCallback, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Piece } from "@/types";
 import { listPieces } from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 import { PieceCard } from "@/components/PieceCard";
 import { colors, radius, spacing } from "@/constants/theme";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const [pieces, setPieces] = useState<Piece[]>([]);
   const firstName = (user?.user_metadata?.full_name as string | undefined)?.split(" ")[0] ?? "";
 
@@ -30,14 +31,16 @@ export default function HomeScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView  
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: spacing.xl + insets.bottom },
+        ]}
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerRow}>
           <Text style={styles.greeting}>Hei{firstName ? ` ${firstName}` : ""}! 👋</Text>
-          <View style={styles.avatar} />
         </View>
 
         <View style={styles.searchBar}>
@@ -112,14 +115,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   greeting: { fontSize: 24, fontWeight: "800", color: colors.text },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",

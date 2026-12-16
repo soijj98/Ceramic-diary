@@ -1,19 +1,22 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-  KeyboardAvoidingView,
-  Platform
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import {
   ALL_STEP_TYPES,
   STEP_TYPE_FIELDS,
@@ -31,9 +34,7 @@ import {
 } from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 import { colors, radius, spacing } from "@/constants/theme";
-import { supabase } from "@/lib/supabase";
-import { STORAGE_BUCKET } from "@/lib/supabase";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { supabase, STORAGE_BUCKET } from "@/lib/supabase";
 
 export default function EditStepScreen() {
   const { id, stepId } = useLocalSearchParams<{
@@ -43,6 +44,8 @@ export default function EditStepScreen() {
 
   const router = useRouter();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -57,6 +60,9 @@ export default function EditStepScreen() {
   const [glazeMethod, setGlazeMethod] = useState("");
 
   const [savedPhotos, setSavedPhotos] = useState<StepPhoto[]>([]);
+  const [savedPhotoUrls, setSavedPhotoUrls] = useState<Record<string, string>>(
+    {}
+  );
   const [newPhotos, setNewPhotos] = useState<string[]>([]);
   const [removedPhotos, setRemovedPhotos] = useState<StepPhoto[]>([]);
 
@@ -69,6 +75,12 @@ export default function EditStepScreen() {
       router.replace(`/piece/${id}`);
     }
   };
+
+  function scrollToField(offsetY: number) {
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, offsetY), animated: true });
+    }, 220);
+  }
 
   useEffect(() => {
     if (!stepId) {
@@ -97,6 +109,21 @@ export default function EditStepScreen() {
         setGlazeName(step.glaze_name ?? "");
         setGlazeMethod(step.glaze_application_method ?? "");
         setSavedPhotos(step.photos);
+
+        const urls: Record<string, string> = {};
+        await Promise.all(
+          step.photos.map(async (photo) => {
+            const { data, error } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .createSignedUrl(photo.storage_path, 60 * 60);
+
+            if (!error && data?.signedUrl) {
+              urls[photo.id] = data.signedUrl;
+            }
+          })
+        );
+
+        if (active) setSavedPhotoUrls(urls);
       } catch (err) {
         console.error(err);
         if (active) setErrorMsg("Vaiheen lataaminen epäonnistui.");
@@ -112,62 +139,54 @@ export default function EditStepScreen() {
     };
   }, [id, stepId]);
 
- 
-async function addPhotos() {
-  try {
-    const photos = await pickPhotos();
+  async function addPhotos() {
+    try {
+      const photos = await pickPhotos();
 
-    if (photos.length > 0) {
-      setNewPhotos((prev) => [...prev, ...photos]);
+      if (photos.length > 0) {
+        setNewPhotos((prev) => [...prev, ...photos]);
+      }
+    } catch (err) {
+      console.error(err);
+      setErrorMsg("Kuvien valitseminen epäonnistui.");
     }
-  } catch (err) {
-    console.error(err);
-    setErrorMsg("Kuvien valitseminen epäonnistui.");
   }
-}
 
-async function takeNewPhoto() {
-  try {
-    const uri = await takePhoto();
+  async function takeNewPhoto() {
+    try {
+      const uri = await takePhoto();
 
-    if (uri) {
-      setNewPhotos((prev) => [...prev, uri]);
+      if (uri) {
+        setNewPhotos((prev) => [...prev, uri]);
+      }
+    } catch (err) {
+      console.error(err);
+      setErrorMsg(
+        err instanceof Error ? err.message : "Kuvaaminen epäonnistui."
+      );
     }
-  } catch (err) {
-    console.error(err);
-    setErrorMsg(
-      err instanceof Error ? err.message : "Kuvaaminen epäonnistui."
-    );
   }
-}
 
-function handlePhotoOptions() {
-  Alert.alert("Lisää kuvia", "Mistä haluat lisätä kuvia?", [
-    {
-      text: "Galleria",
-      onPress: addPhotos,
-    },
-    {
-      text: "Kamera",
-      onPress: takeNewPhoto,
-    },
-    {
-      text: "Peruuta",
-      style: "cancel",
-    },
-  ]);
-}
-
+  function handlePhotoOptions() {
+    Alert.alert("Lisää kuvia", "Mistä haluat lisätä kuvia?", [
+      {
+        text: "Galleria",
+        onPress: addPhotos,
+      },
+      {
+        text: "Kamera",
+        onPress: takeNewPhoto,
+      },
+      {
+        text: "Peruuta",
+        style: "cancel",
+      },
+    ]);
+  }
 
   function removeSavedPhoto(photo: StepPhoto) {
     setSavedPhotos((prev) => prev.filter((p) => p.id !== photo.id));
     setRemovedPhotos((prev) => [...prev, photo]);
-  }
-
-  function photoUrl(photo: StepPhoto) {
-    return supabase.storage
-      .from(STORAGE_BUCKET)
-      .getPublicUrl(photo.storage_path).data.publicUrl;
   }
 
   async function handleSave() {
@@ -232,26 +251,24 @@ function handlePhotoOptions() {
       </View>
     );
   }
-
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
-    >
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <ScrollView style={styles.container} 
-          contentContainerStyle={styles.content}
+    <SafeAreaView style={styles.container} edges={["left", "right", "bottom"]}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 88 : 0}
+      >
+        <ScrollView
+          ref={scrollRef}
+          style={styles.container}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: 180 + insets.bottom },
+          ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
-          >
-          <Pressable onPress={goBack} disabled={saving}>
-            <Text style={styles.back}>← Takaisin</Text>
-          </Pressable>
-
-          <Text style={styles.title}>Muokkaa vaihetta</Text>
-
+        >
           <Text style={styles.label}>VAIHE</Text>
           <View style={styles.chips}>
             {ALL_STEP_TYPES.map((type) => (
@@ -289,7 +306,7 @@ function handlePhotoOptions() {
             {savedPhotos.map((photo) => (
               <View key={photo.id} style={styles.photoWrapper}>
                 <Image
-                  source={{ uri: photoUrl(photo) }}
+                  source={{ uri: savedPhotoUrls[photo.id] }}
                   style={styles.photo}
                 />
                 <Pressable
@@ -351,6 +368,7 @@ function handlePhotoOptions() {
                 style={styles.input}
                 value={kilnTemp}
                 onChangeText={setKilnTemp}
+
                 keyboardType="numeric"
                 editable={!saving}
               />
@@ -360,6 +378,7 @@ function handlePhotoOptions() {
                 style={styles.input}
                 value={firingProgram}
                 onChangeText={setFiringProgram}
+                onFocus={() => scrollToField(260)}
                 editable={!saving}
               />
             </>
@@ -372,6 +391,7 @@ function handlePhotoOptions() {
                 style={styles.input}
                 value={glazeName}
                 onChangeText={setGlazeName}
+                onFocus={() => scrollToField(260)}
                 editable={!saving}
               />
 
@@ -380,6 +400,7 @@ function handlePhotoOptions() {
                 style={styles.input}
                 value={glazeMethod}
                 onChangeText={setGlazeMethod}
+                onFocus={() => scrollToField(260)}
                 editable={!saving}
               />
             </>
@@ -390,26 +411,29 @@ function handlePhotoOptions() {
           <Pressable
             style={[styles.saveButton, saving && styles.disabled]}
             onPress={handleSave}
-            disabled={saving || !!errorMsg && !stepId}
+            disabled={saving || (!!errorMsg && !stepId)}
           >
             <Text style={styles.saveText}>
               {saving ? "Tallennetaan..." : "Tallenna muutokset"}
             </Text>
           </Pressable>
         </ScrollView>
-      </SafeAreaView>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,
   },
   content: {
-    padding: spacing.md,
-    paddingTop: spacing.xl,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
   },
   center: {
@@ -420,17 +444,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   muted: { color: colors.textMuted },
-  back: {
-    color: colors.accent,
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: colors.text,
-    marginTop: spacing.md,
-  },
   label: {
     fontSize: 11,
     fontWeight: "700",

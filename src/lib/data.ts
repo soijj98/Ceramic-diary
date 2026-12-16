@@ -90,6 +90,66 @@ export async function getLatestPiecePhotoPath(
   return photos?.[0]?.storage_path ?? null;
 }
 
+export async function deletePiece(pieceId: string): Promise<void> {
+  // 1. Haetaan työn vaiheet
+  const { data: steps, error: stepsError } = await supabase
+    .from("steps")
+    .select("id")
+    .eq("piece_id", pieceId);
+
+  if (stepsError) throw stepsError;
+
+  const stepIds = (steps ?? []).map((step) => step.id);
+
+  if (stepIds.length > 0) {
+    // 2. Haetaan vaiheisiin liittyvät kuvat
+    const { data: photos, error: photosError } = await supabase
+      .from("step_photos")
+      .select("storage_path")
+      .in("step_id", stepIds);
+
+    if (photosError) throw photosError;
+
+    // 3. Poistetaan kuvat Storagesta
+    if (photos && photos.length > 0) {
+      const paths = photos
+        .map((photo) => photo.storage_path)
+        .filter((p): p is string => Boolean(p));
+
+      if (paths.length > 0) {
+        const { error: storageError } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove(paths);
+
+        if (storageError) throw storageError;
+      }
+    }
+
+    // 4. Poistetaan step_photos-rivit ja steps-rivit
+    const { error: photoRowsError } = await supabase
+      .from("step_photos")
+      .delete()
+      .in("step_id", stepIds);
+
+    if (photoRowsError) throw photoRowsError;
+
+    const { error: stepsDeleteError } = await supabase
+      .from("steps")
+      .delete()
+      .eq("piece_id", pieceId);
+
+    if (stepsDeleteError) throw stepsDeleteError;
+  }
+
+  // 5. Lopuksi poistetaan itse työ
+  const { error: pieceError } = await supabase
+    .from("pieces")
+    .delete()
+    .eq("id", pieceId);
+
+  if (pieceError) throw pieceError;
+}
+
 // ---- Steps ----
 
 export async function listStepsWithPhotos(pieceId: string): Promise<StepWithPhotos[]> {

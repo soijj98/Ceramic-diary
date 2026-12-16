@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Piece, PieceStatus, PIECE_STATUS_LABELS } from "@/types";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Piece, PieceStatus } from "@/types";
 import { listPieces } from "@/lib/data";
 import { PieceCard } from "@/components/PieceCard";
 import { colors, radius, spacing } from "@/constants/theme";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterValue = "all" | PieceStatus;
 
@@ -18,6 +18,7 @@ const FILTERS: { value: FilterValue; label: string }[] = [
 
 export default function WorksScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [pieces, setPieces] = useState<Piece[]>([]);
   const [filter, setFilter] = useState<FilterValue>("all");
   const [loading, setLoading] = useState(true);
@@ -47,7 +48,7 @@ export default function WorksScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <Text style={styles.title}>Omat työt</Text>
 
       <View style={styles.filterRow}>
@@ -72,7 +73,10 @@ export default function WorksScreen() {
       <FlatList
         data={visible}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[
+          styles.list,
+          { paddingBottom: 32 + insets.bottom },
+        ]}
         renderItem={({ item }) => (
           <PieceCard
             piece={item}
@@ -87,8 +91,6 @@ export default function WorksScreen() {
       />
     </SafeAreaView>
   );
-  
-
 }
 
 const styles = StyleSheet.create({

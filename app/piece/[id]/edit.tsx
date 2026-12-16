@@ -1,7 +1,9 @@
-
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,12 +12,17 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { getPiece, updatePiece } from "@/lib/data";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { deletePiece, getPiece, updatePiece } from "@/lib/data";
 import { colors, radius, spacing } from "@/constants/theme";
 
 export default function EditPieceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -108,6 +115,34 @@ export default function EditPieceScreen() {
     }
   }
 
+  async function handleDelete() {
+    if (!id || saving) return;
+
+    Alert.alert(
+      "Poistetaanko työ?",
+      "Työ, sen vaiheet ja kuvat poistetaan pysyvästi.",
+      [
+        { text: "Peruuta", style: "cancel" },
+        {
+          text: "Poista",
+          style: "destructive",
+          onPress: async () => {
+            setSaving(true);
+            setErrorMsg(null);
+            try {
+              await deletePiece(id);
+              router.replace("/(tabs)/works");
+            } catch (err) {
+              console.error(err);
+              setErrorMsg("Työn poisto epäonnistui.");
+              setSaving(false);
+            }
+          },
+        },
+      ]
+    );
+  }
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -118,82 +153,99 @@ export default function EditPieceScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
+    <KeyboardAvoidingView
+      style={styles.safeArea}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <Pressable onPress={goBack} disabled={saving} hitSlop={8}>
-        <Text style={styles.back}>← Takaisin</Text>
-      </Pressable>
+      <SafeAreaView style={styles.safeArea} edges={["left", "right"]}>
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: spacing.xl + insets.bottom },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
+          <Text style={styles.label}>Nimi</Text>
+          <TextInput
+            style={styles.input}
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Esim. Kahvikuppi"
+            placeholderTextColor={colors.textMuted}
+            editable={!saving}
+          />
 
-      <Text style={styles.title}>Muokkaa työtä</Text>
+          <Text style={styles.label}>Kuvaus</Text>
+          <TextInput
+            style={[styles.input, styles.multiline]}
+            value={description}
+            onChangeText={setDescription}
+            placeholder="Lyhyt kuvaus projektista"
+            placeholderTextColor={colors.textMuted}
+            multiline
+            editable={!saving}
+          />
 
-      <Text style={styles.label}>Nimi</Text>
-      <TextInput
-        style={styles.input}
-        value={title}
-        onChangeText={setTitle}
-        placeholder="Esim. Kahvikuppi"
-        placeholderTextColor={colors.textMuted}
-        editable={!saving}
-      />
+          <Text style={styles.label}>Savityyppi</Text>
+          <TextInput
+            style={styles.input}
+            value={clayType}
+            onChangeText={setClayType}
+            placeholder="Esim. Kivitavara (800)"
+            placeholderTextColor={colors.textMuted}
+            editable={!saving}
+          />
 
-      <Text style={styles.label}>Kuvaus</Text>
-      <TextInput
-        style={[styles.input, styles.multiline]}
-        value={description}
-        onChangeText={setDescription}
-        placeholder="Lyhyt kuvaus projektista"
-        placeholderTextColor={colors.textMuted}
-        multiline
-        editable={!saving}
-      />
+          <Text style={styles.label}>Alkupaino (g)</Text>
+          <TextInput
+            style={styles.input}
+            value={startWeight}
+            onChangeText={setStartWeight}
+            keyboardType="decimal-pad"
+            placeholder="Esim. 600"
+            placeholderTextColor={colors.textMuted}
+            editable={!saving}
+          />
 
-      <Text style={styles.label}>Savityyppi</Text>
-      <TextInput
-        style={styles.input}
-        value={clayType}
-        onChangeText={setClayType}
-        placeholder="Esim. Kivitavara (800)"
-        placeholderTextColor={colors.textMuted}
-        editable={!saving}
-      />
+          {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
 
-      <Text style={styles.label}>Alkupaino (g)</Text>
-      <TextInput
-        style={styles.input}
-        value={startWeight}
-        onChangeText={setStartWeight}
-        keyboardType="decimal-pad"
-        placeholder="Esim. 600"
-        placeholderTextColor={colors.textMuted}
-        editable={!saving}
-      />
+          <Pressable
+            style={[styles.button, saving && styles.disabled]}
+            onPress={handleSave}
+            disabled={saving || !id}
+          >
+            <Text style={styles.buttonText}>
+              {saving ? "Tallennetaan..." : "Tallenna muutokset"}
+            </Text>
+          </Pressable>
 
-      {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
-
-      <Pressable
-        style={[styles.button, saving && styles.disabled]}
-        onPress={handleSave}
-        disabled={saving || !id}
-      >
-        <Text style={styles.buttonText}>
-          {saving ? "Tallennetaan..." : "Tallenna muutokset"}
-        </Text>
-      </Pressable>
-    </ScrollView>
+          <Pressable
+            style={[styles.deleteButton, saving && styles.disabled]}
+            onPress={handleDelete}
+            disabled={saving || !id}
+          >
+            <Text style={styles.deleteButtonText}>Poista työ</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,
   },
   content: {
-    padding: spacing.md,
-    paddingTop: spacing.xl,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
   },
   center: {
@@ -205,17 +257,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     color: colors.textMuted,
-  },
-  back: {
-    color: colors.accent,
-    fontWeight: "600",
-    fontSize: 15,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "800",
-    color: colors.text,
-    marginTop: spacing.md,
   },
   label: {
     fontSize: 12,
@@ -247,6 +288,19 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: "center",
     marginTop: spacing.lg,
+  },
+  deleteButton: {
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: "center",
+    marginTop: spacing.md,
+  },
+  deleteButtonText: {
+    color: colors.danger,
+    fontWeight: "700",
+    fontSize: 15,
   },
   disabled: {
     opacity: 0.5,

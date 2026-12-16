@@ -1,17 +1,42 @@
-import { useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, Platform } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import {
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ALL_STEP_TYPES, StepType, STEP_TYPE_FIELDS, STEP_TYPE_LABELS } from "@/types";
-import { createStep, pickPhotos, takePhoto, uploadStepPhoto } from "@/lib/data";
-import { Alert } from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import {
+  ALL_STEP_TYPES,
+  STEP_TYPE_FIELDS,
+  STEP_TYPE_LABELS,
+  StepType,
+} from "@/types";
+import {
+  createStep,
+  pickPhotos,
+  takePhoto,
+  uploadStepPhoto,
+} from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 import { colors, radius, spacing } from "@/constants/theme";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function AddStepScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const goBackSafely = () => {
     if (router.canGoBack()) {
@@ -19,6 +44,12 @@ export default function AddStepScreen() {
     } else {
       router.replace(`/piece/${id}`);
     }
+  };
+
+  function scrollToField(offsetY: number) {
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, offsetY), animated: true });
+    }, 220);
   }
 
   const [stepType, setStepType] = useState<StepType>("muotoilu");
@@ -28,19 +59,17 @@ export default function AddStepScreen() {
   const [firingProgram, setFiringProgram] = useState("");
   const [glazeName, setGlazeName] = useState("");
   const [glazeMethod, setGlazeMethod] = useState("");
-  const [photoCount, setPhotoCount] = useState(0);
 
-  const [localPhotos, setLocalPhotos] = useState<string[]>([])
-  
+  const [localPhotos, setLocalPhotos] = useState<string[]>([]);
+
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [loadingText, setLoadingText ] = useState("Tallennetaan...");
-  const [pendingStepId, setPendingStepId] = useState<string | null>(null);
+  const [loadingText, setLoadingText] = useState("Tallennetaan...");
 
   const fields = STEP_TYPE_FIELDS[stepType];
 
   async function handleSave() {
-    if (!id || !user) return;
+    if (!id || !user || saving) return;
     setSaving(true);
     setErrorMsg(null);
     try {
@@ -49,25 +78,35 @@ export default function AddStepScreen() {
         piece_id: id,
         step_type: stepType,
         note: note.trim() || undefined,
-        weight_g: fields.includes("weight") && weight ? Number(weight) : undefined,
-        kiln_temp_c: fields.includes("kiln") && kilnTemp ? Number(kilnTemp) : undefined,
-        firing_program: fields.includes("kiln") ? firingProgram.trim() || undefined : undefined,
-        glaze_name: fields.includes("glaze") ? glazeName.trim() || undefined : undefined,
-        glaze_application_method: fields.includes("glaze") ? glazeMethod.trim() || undefined : undefined,
+        weight_g:
+          fields.includes("weight") && weight ? Number(weight) : undefined,
+        kiln_temp_c:
+          fields.includes("kiln") && kilnTemp
+            ? Number(kilnTemp)
+            : undefined,
+        firing_program: fields.includes("kiln")
+          ? firingProgram.trim() || undefined
+          : undefined,
+        glaze_name: fields.includes("glaze")
+          ? glazeName.trim() || undefined
+          : undefined,
+        glaze_application_method: fields.includes("glaze")
+          ? glazeMethod.trim() || undefined
+          : undefined,
       });
 
       if (localPhotos.length > 0) {
         let uploaded = 0;
         for (const uri of localPhotos) {
-          setLoadingText(`Ladataan kuvia (${uploaded + 1}/${localPhotos.length})...`);
+          setLoadingText(
+            `Ladataan kuvia (${uploaded + 1}/${localPhotos.length})...`
+          );
           await uploadStepPhoto(step.id, user.id, uri);
           uploaded++;
         }
       }
 
       goBackSafely();
-
-      //setPendingStepId(step.id);
     } catch (err) {
       setErrorMsg("Vaiheen tai kuvien tallennus epäonnistui.");
       console.error(err);
@@ -77,8 +116,6 @@ export default function AddStepScreen() {
   }
 
   async function handleAddPhoto() {
-    //if (!pendingStepId || !user) return;
-    
     try {
       const photos = await pickPhotos();
 
@@ -114,7 +151,7 @@ export default function AddStepScreen() {
       },
       {
         text: "Kamera",
-        onPress: handleTakePhoto
+        onPress: handleTakePhoto,
       },
       {
         text: "Peruuta",
@@ -123,173 +160,221 @@ export default function AddStepScreen() {
     ]);
   }
 
-  const movePhoto = (index: number, direction: 'left' | 'right') => {
+  const movePhoto = (index: number, direction: "left" | "right") => {
     const newPhotos = [...localPhotos];
-    if (direction === 'left' && index > 0) {
-      [newPhotos[index -1], newPhotos[index]] = [newPhotos[index], newPhotos[index - 1]];
-    } else if (direction === 'right' && index < newPhotos.length - 1) {
-      [newPhotos[index + 1], newPhotos[index]] = [newPhotos[index], newPhotos[index + 1]];
+    if (direction === "left" && index > 0) {
+      [newPhotos[index - 1], newPhotos[index]] = [
+        newPhotos[index],
+        newPhotos[index - 1],
+      ];
+    } else if (direction === "right" && index < newPhotos.length - 1) {
+      [newPhotos[index + 1], newPhotos[index]] = [
+        newPhotos[index],
+        newPhotos[index + 1],
+      ];
     }
     setLocalPhotos(newPhotos);
   };
 
   const removePhoto = (index: number) => {
-    setLocalPhotos(prev => prev.filter((_, i) => i !== index));
+    setLocalPhotos((prev) => prev.filter((_, i) => i !== index));
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
-    >
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <ScrollView style={styles.container} 
-          contentContainerStyle={styles.content}
+    <SafeAreaView style={styles.safeArea} edges={["left", "right", "bottom"]}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 88 : 0}
+      >
+        <ScrollView
+          ref={scrollRef}
+          style={styles.container}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: 180 + insets.bottom },
+          ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
-          >
-          <Pressable onPress={goBackSafely} hitSlop={8}>
-            <Text style={styles.back}>← Takaisin</Text>
-          </Pressable>
-          <Text style={styles.pageTitle}>Lisää vaihe</Text>
-
-        <Text style={styles.label}>VAIHE</Text>
-        <View style={styles.chipRow}>
-              {ALL_STEP_TYPES.map((type) => {
-                const active = type === stepType;
-                return (
-                  <Pressable
-                    key={type}
-                    onPress={() => setStepType(type)}
-                    style={[styles.chip, active && styles.chipActive]}
+        >
+          <Text style={styles.label}>VAIHE</Text>
+          <View style={styles.chipRow}>
+            {ALL_STEP_TYPES.map((type) => {
+              const active = type === stepType;
+              return (
+                <Pressable
+                  key={type}
+                  onPress={() => setStepType(type)}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text
+                    style={[styles.chipText, active && styles.chipTextActive]}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {STEP_TYPE_LABELS[type]}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                    {STEP_TYPE_LABELS[type]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
-            <Text style={styles.label}> KUVAT </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.galleryContainer}>
-              <Pressable style={styles.addPhotoBox} onPress={handlePhotoOptions}>
-                <Text style={styles.addPhotosPlus}>+</Text>
-              </Pressable>
-
-              {localPhotos.map((uri, index) => (
-                <View key={uri + index} style={styles.imageWrapper}>
-                  <Image source={{ uri }} style={styles.thumbnail} />
-
-                  <Pressable style={styles.deleteBadge} onPress={() => removePhoto(index)}>
-                      <Text style={styles.badgeText}>X</Text>
-                  </Pressable>
-
-                  <View style={styles.moveArrows}>
-                    {index > 0 ? (
-                      <Pressable style={styles.arrowBtn} onPress={() => movePhoto(index, 'left')}>
-                        <Text style={styles.arrowText}>--</Text>
-                      </Pressable>
-                      ) : <View style={styles.arrowBtnEmpty} />}
-
-                      {index < localPhotos.length - 1 ? (
-                        <Pressable style={styles.arrowBtn} onPress={() => movePhoto(index, 'right')}>
-                          <Text style={styles.arrowText}>oikea</Text>
-                        </Pressable>
-                      ) : <View style={styles.arrowBtnEmpty} />}
-                    
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-            
-            <Text style={styles.label}>MUISTIINPANO</Text>
-            <TextInput
-              style={[styles.input, styles.multiline]}
-              value={note}
-              onChangeText={setNote}
-              placeholder="Mitä teit tässä vaiheessa?"
-              placeholderTextColor={colors.textMuted}
-              multiline
-            />
-
-            {fields.includes("weight") && (
-              <>
-                <Text style={styles.label}>PAINO (G)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={weight}
-                  onChangeText={setWeight}
-                  keyboardType="numeric"
-                  placeholder="Esim. 410"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </>
-            )}
-
-            {fields.includes("kiln") && (
-              <>
-                <Text style={styles.label}>UUNILÄMPÖTILA (°C)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={kilnTemp}
-                  onChangeText={setKilnTemp}
-                  keyboardType="numeric"
-                  placeholder="Esim. 1000"
-                  placeholderTextColor={colors.textMuted}
-                />
-                <Text style={styles.label}>POLTTOPOHJELMA</Text>
-                <TextInput
-                  style={styles.input}
-                  value={firingProgram}
-                  onChangeText={setFiringProgram}
-                  placeholder="Esim. Hidas nosto, 8h"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </>
-            )}
-
-            {fields.includes("glaze") && (
-              <>
-                <Text style={styles.label}>LASITE / ENKOOPIN NIMI</Text>
-                <TextInput
-                  style={styles.input}
-                  value={glazeName}
-                  onChangeText={setGlazeName}
-                  placeholder="Esim. P30"
-                  placeholderTextColor={colors.textMuted}
-                />
-                <Text style={styles.label}>LEVITYSTAPA</Text>
-                <TextInput
-                  style={styles.input}
-                  value={glazeMethod}
-                  onChangeText={setGlazeMethod}
-                  placeholder="Esim. Kastaminen, sivellin, ruiskutus"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </>
-            )}
-
-            {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
-          
-            <Pressable style={styles.button} onPress={handleSave} disabled={saving}>
-              <Text style={styles.buttonText}>{saving ? "Tallennetaan..." : "Tallenna vaihe" }</Text>
+          <Text style={styles.label}>KUVAT</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.galleryContainer}
+          >
+            <Pressable style={styles.addPhotoBox} onPress={handlePhotoOptions}>
+              <Text style={styles.addPhotosPlus}>+</Text>
             </Pressable>
+
+            {localPhotos.map((uri, index) => (
+              <View key={uri + index} style={styles.imageWrapper}>
+                <Image source={{ uri }} style={styles.thumbnail} />
+
+                <Pressable
+                  style={styles.deleteBadge}
+                  onPress={() => removePhoto(index)}
+                >
+                  <Text style={styles.badgeText}>X</Text>
+                </Pressable>
+
+                <View style={styles.moveArrows}>
+                  {index > 0 ? (
+                    <Pressable
+                      style={styles.arrowBtn}
+                      onPress={() => movePhoto(index, "left")}
+                    >
+                      <Text style={styles.arrowText}>--</Text>
+                    </Pressable>
+                  ) : (
+                    <View style={styles.arrowBtnEmpty} />
+                  )}
+
+                  {index < localPhotos.length - 1 ? (
+                    <Pressable
+                      style={styles.arrowBtn}
+                      onPress={() => movePhoto(index, "right")}
+                    >
+                      <Text style={styles.arrowText}>oikea</Text>
+                    </Pressable>
+                  ) : (
+                    <View style={styles.arrowBtnEmpty} />
+                  )}
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+
+          <Text style={styles.label}>MUISTIINPANO</Text>
+          <TextInput
+            style={[styles.input, styles.multiline]}
+            value={note}
+            onChangeText={setNote}
+            placeholder="Mitä teit tässä vaiheessa?"
+            placeholderTextColor={colors.textMuted}
+            multiline
+          />
+
+          {fields.includes("weight") && (
+            <>
+              <Text style={styles.label}>PAINO (G)</Text>
+              <TextInput
+                style={styles.input}
+                value={weight}
+                onChangeText={setWeight}
+                keyboardType="numeric"
+                placeholder="Esim. 410"
+                placeholderTextColor={colors.textMuted}
+              />
+            </>
+          )}
+
+          {fields.includes("kiln") && (
+            <>
+              <Text style={styles.label}>UUNILÄMPÖTILA (°C)</Text>
+              <TextInput
+                style={styles.input}
+                value={kilnTemp}
+                onChangeText={setKilnTemp}
+                keyboardType="numeric"
+                placeholder="Esim. 1000"
+                placeholderTextColor={colors.textMuted}
+              />
+              <Text style={styles.label}>POLTTOPOHJELMA</Text>
+              <TextInput
+                style={styles.input}
+                value={firingProgram}
+                onChangeText={setFiringProgram}
+                onFocus={() => scrollToField(260)}
+                placeholder="Esim. Hidas nosto, 8h"
+                placeholderTextColor={colors.textMuted}
+              />
+            </>
+          )}
+
+          {fields.includes("glaze") && (
+            <>
+              <Text style={styles.label}>LASITE / ENKOOPIN NIMI</Text>
+              <TextInput
+                style={styles.input}
+                value={glazeName}
+                onChangeText={setGlazeName}
+                onFocus={() => scrollToField(260)}
+                placeholder="Esim. P30"
+                placeholderTextColor={colors.textMuted}
+              />
+              <Text style={styles.label}>LEVITYSTAPA</Text>
+              <TextInput
+                style={styles.input}
+                value={glazeMethod}
+                onChangeText={setGlazeMethod}
+                onFocus={() => scrollToField(260)}
+                placeholder="Esim. Kastaminen, sivellin, ruiskutus"
+                placeholderTextColor={colors.textMuted}
+              />
+            </>
+          )}
+
+          {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
+
+          <Pressable
+            style={styles.button}
+            onPress={handleSave}
+            disabled={saving}
+          >
+            <Text style={styles.buttonText}>
+              {saving ? loadingText : "Tallenna vaihe"}
+            </Text>
+          </Pressable>
         </ScrollView>
-      </SafeAreaView>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.md, paddingTop: spacing.xl, paddingBottom: spacing.xl },
-  back: { color: colors.accent, fontWeight: "600", fontSize: 15 },
-  pageTitle: { fontSize: 24, fontWeight: "800", color: colors.text, marginTop: spacing.sm, marginBottom: spacing.sm },
-  label: { fontSize: 11, fontWeight: "700", letterSpacing: 0.5, color: colors.textMuted, marginBottom: spacing.xs, marginTop: spacing.md },
-  savedNote: { fontSize: 15, color: colors.text, marginBottom: spacing.md, lineHeight: 21 },
+  content: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xl,
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    color: colors.textMuted,
+    marginBottom: spacing.xs,
+    marginTop: spacing.md,
+  },
   input: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -311,7 +396,10 @@ const styles = StyleSheet.create({
     marginRight: spacing.xs,
     marginBottom: spacing.xs,
   },
-  chipActive: { backgroundColor: colors.accentDark, borderColor: colors.accentDark },
+  chipActive: {
+    backgroundColor: colors.accentDark,
+    borderColor: colors.accentDark,
+  },
   chipText: { fontSize: 13, fontWeight: "600", color: colors.text },
   chipTextActive: { color: "#FFF8EE" },
   galleryContainer: { alignItems: "center", gap: spacing.sm },
@@ -367,12 +455,4 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
   },
   buttonText: { color: "#FFF8EE", fontWeight: "700", fontSize: 16 },
-  secondaryButton: {
-    borderWidth: 1,
-    borderColor: colors.accent,
-    borderRadius: radius.md,
-    paddingVertical: spacing.sm,
-    alignItems: "center",
-  },
-  secondaryButtonText: { color: colors.accent, fontWeight: "600" },
 });

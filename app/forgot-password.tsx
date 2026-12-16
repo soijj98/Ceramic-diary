@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -8,7 +7,7 @@ import {
   Text,
   TextInput,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { supabase } from "@/lib/supabase";
@@ -16,6 +15,7 @@ import { colors, radius, spacing } from "@/constants/theme";
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -54,9 +54,15 @@ export default function ForgotPasswordScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <SafeAreaView style={styles.inner}>
+      <SafeAreaView
+        style={[
+          styles.inner,
+          { paddingBottom: spacing.md + insets.bottom },
+        ]}
+        edges={["top", "left", "right", "bottom"]}
+      >
         <Pressable onPress={() => router.back()}>
           <Text style={styles.back}>← Takaisin</Text>
         </Pressable>
@@ -106,8 +112,8 @@ const styles = StyleSheet.create({
   },
   inner: {
     flex: 1,
-    padding: spacing.md,
-    paddingTop: spacing.xl,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
   },
   back: {
     color: colors.accent,

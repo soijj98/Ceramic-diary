@@ -5,6 +5,7 @@ import { Idea } from "@/types";
 import { createIdea, listIdeas } from "@/lib/data";
 import { IdeaCard } from "@/components/IdeaCard";
 import { colors, radius, spacing } from "@/constants/theme";
+import { SafeAreaView, useSafeAreaInsets, } from "react-native-safe-area-context";
 
 export default function IdeasScreen() {
   const [ideas, setIdeas] = useState<Idea[]>([]);
@@ -14,6 +15,8 @@ export default function IdeasScreen() {
   const [link, setLink] = useState("");
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const insets = useSafeAreaInsets();
 
   const load = useCallback(async () => {
     try {
@@ -56,61 +59,70 @@ export default function IdeasScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <Text style={styles.title}>Ideat</Text>
-        <Pressable style={styles.addButton} onPress={() => setShowForm((v) => !v)}>
-          <Text style={styles.addButtonText}>{showForm ? "Sulje" : "+ Uusi idea"}</Text>
-        </Pressable>
-      </View>
-
-      {showForm && (
-        <View style={styles.form}>
-          <TextInput
-            style={styles.input}
-            value={title}
-            onChangeText={setTitle}
-            placeholder="Idean nimi"
-            placeholderTextColor={colors.textMuted}
-          />
-          <TextInput
-            style={[styles.input, styles.multiline]}
-            value={note}
-            onChangeText={setNote}
-            placeholder="Muistiinpano (valinnainen)"
-            placeholderTextColor={colors.textMuted}
-            multiline
-          />
-          <TextInput
-            style={styles.input}
-            value={link}
-            onChangeText={setLink}
-            placeholder="Linkki, esim. Pinterest (valinnainen)"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-          />
-          {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
-          <Pressable style={styles.saveButton} onPress={handleSave} disabled={saving}>
-            <Text style={styles.saveButtonText}>{saving ? "Tallennetaan…" : "Tallenna idea"}</Text>
+    <SafeAreaView
+          style={styles.safeArea}
+          edges={["left", "right"]}
+    >
+      <View style={styles.container}>
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>Ideat</Text>
+          <Pressable style={styles.addButton} onPress={() => setShowForm((v) => !v)}>
+            <Text style={styles.addButtonText}>{showForm ? "Sulje" : "+ Uusi idea"}</Text>
           </Pressable>
         </View>
-      )}
 
-      <FlatList
-        data={ideas}
-        keyExtractor={(item) => item.id}
-        numColumns={2}
-        contentContainerStyle={styles.list}
-        renderItem={({ item }) => <IdeaCard idea={item} />}
-        ListEmptyComponent={
-          <Text style={styles.empty}>Ei vielä ideoita. Lisää ensimmäinen yllä olevasta napista.</Text>
-        }
-      />
-    </View>
+        {showForm && (
+          <View style={styles.form}>
+            <TextInput
+              style={styles.input}
+              value={title}
+              onChangeText={setTitle}
+              placeholder="Idean nimi"
+              placeholderTextColor={colors.textMuted}
+            />
+            <TextInput
+              style={[styles.input, styles.multiline]}
+              value={note}
+              onChangeText={setNote}
+              placeholder="Muistiinpano (valinnainen)"
+              placeholderTextColor={colors.textMuted}
+              multiline
+            />
+            <TextInput
+              style={styles.input}
+              value={link}
+              onChangeText={setLink}
+              placeholder="Linkki, esim. Pinterest (valinnainen)"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+            />
+            {errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
+            <Pressable style={styles.saveButton} onPress={handleSave} disabled={saving}>
+              <Text style={styles.saveButtonText}>{saving ? "Tallennetaan…" : "Tallenna idea"}</Text>
+            </Pressable>
+          </View>
+        )}
+
+        <FlatList
+          data={ideas}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          contentContainerStyle={styles.list}
+          renderItem={({ item }) => <IdeaCard idea={item} />}
+          ListEmptyComponent={
+            <Text style={styles.empty}>Ei vielä ideoita. Lisää ensimmäinen yllä olevasta napista.</Text>
+          }
+        />
+      </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
   container: { flex: 1, backgroundColor: colors.background, padding: spacing.md },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   title: { fontSize: 26, fontWeight: "800", color: colors.text },

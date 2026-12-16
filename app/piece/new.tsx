@@ -43,18 +43,13 @@ export default function NewPieceScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
     >
-      <SafeAreaView style={styles.container} edges={["top"]}>
+      <SafeAreaView style={styles.safeArea} edges={["left", "right"]}>
         <ScrollView style={styles.container} 
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           >
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <Text style={styles.back}>← Takaisin</Text>
-          </Pressable>
-
-          <Text style={styles.title}>Uusi työ</Text>
 
           <Text style={styles.label}>Nimi</Text>
           <TextInput
@@ -107,6 +102,10 @@ export default function NewPieceScreen() {
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.md, paddingTop: spacing.xl, paddingBottom: spacing.xl },
   back: { color: colors.accent, fontWeight: "600", fontSize: 15 },
